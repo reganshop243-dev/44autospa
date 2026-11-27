@@ -1,0 +1,3 @@
+{% extends 'wash/base.html' %}{% block content %}<div style="max-width:720px;margin:auto"><div class="card"><h1 style="margin-top:0">Workers &amp; commission</h1><p class="muted">Ticket {{visit.ticket_number}} · <b>{{visit.vehicle.plate_number}}</b> · {{visit.service_names}}</p>
+{% if locked %}<div class="alert">Already paid out (locked): {% for c in locked %}{{c.employee.name}} — UGX {{c.amount|floatformat:0}}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+<form method="post">{% csrf_token %}{% include 'wash/_workers_commission.html' %}<div class="actions"><button class="btn ok">Save</button><a class="btn light" href="{% url 'visit_detail' visit.id %}">Cancel</a></div></form></div></div>{% endblock %}

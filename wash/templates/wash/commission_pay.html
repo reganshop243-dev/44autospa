@@ -1,0 +1,13 @@
+{% extends 'wash/base.html' %}{% block content %}
+<div class="toolbar"><div><h1 style="margin:0">Pay {{emp.name}}</h1><span class="muted">Untick any car you do not want to settle now. Only finished cars are listed.</span></div><div style="flex:0"><a class="btn light" href="{% url 'commissions' %}?{{ request.GET.urlencode }}">Back</a></div></div>
+<form method="post" action="{{ request.get_full_path }}" class="grid2" style="align-items:start">{% csrf_token %}
+<div class="card"><div class="tablewrap"><table><tr><th><input type="checkbox" id="all" checked style="width:18px;height:18px;margin:0"></th><th>Ticket</th><th>Date</th><th>Plate</th><th>Service</th><th>Commission</th></tr>
+{% for i in items %}<tr><td><input type="checkbox" name="item" value="{{i.id}}" data-amt="{{i.amount|floatformat:0}}" class="line" checked style="width:18px;height:18px;margin:0"></td><td>{{i.visit.ticket_number}}</td><td>{{i.visit.created_at|date:'d M H:i'}}</td><td><b>{{i.visit.vehicle.plate_number}}</b></td><td>{{i.visit.service_names}}</td><td>UGX {{i.amount|floatformat:0}}</td></tr>{% empty %}<tr><td colspan="6">Nothing owed for these filters.</td></tr>{% endfor %}</table></div></div>
+<div class="card"><h2 style="margin-top:0">Payment</h2><p>Cars selected: <b id="n">0</b></p><p style="font-size:26px;font-weight:900;margin:6px 0 14px">UGX <span id="sum">0</span></p>
+{% for field in form %}<label>{{field.label}}</label>{{field}}{% if field.errors %}<div class="error">{{field.errors|striptags}}</div>{% endif %}{% endfor %}
+<button class="btn ok" style="width:100%;font-size:16px;padding:12px" {% if not items %}disabled{% endif %} onclick="return confirm('Record this payment to {{emp.name|escapejs}}?')">RECORD PAYMENT</button></div></form>
+<script>
+const lines=[...document.querySelectorAll('.line')],all=document.getElementById('all');
+function calc(){let s=0,n=0;lines.forEach(l=>{if(l.checked){s+=parseInt(l.dataset.amt)||0;n++}});document.getElementById('sum').textContent=s.toLocaleString();document.getElementById('n').textContent=n;}
+all.addEventListener('change',()=>{lines.forEach(l=>l.checked=all.checked);calc()});lines.forEach(l=>l.addEventListener('change',calc));calc();
+</script>{% endblock %}

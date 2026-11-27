@@ -1,0 +1,26 @@
+{
+  "id": "/yard/",
+  "name": "44 Auto Spa \u2014 Yard Control",
+  "short_name": "44 Yard",
+  "description": "Control cars in the yard: waiting, washing, finished and release",
+  "start_url": "/yard/",
+  "scope": "/yard/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080808",
+  "theme_color": "#e71925",
+  "icons": [
+    {
+      "src": "/static/wash/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/wash/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

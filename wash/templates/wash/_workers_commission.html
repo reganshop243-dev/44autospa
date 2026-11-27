@@ -1,0 +1,21 @@
+<div class="card" style="margin-bottom:12px;padding:12px;background:#fafafa">
+  <label style="display:block;margin-bottom:6px">Workers on this vehicle &amp; commission per worker (UGX)</label>
+  <span class="muted" style="font-size:13px">Tick each worker who washes this car and enter what they earn for it. Leave the box empty to use their usual commission.</span>
+  {% if form.employees.errors %}<div class="error" style="color:#b91c1c;font-weight:700;margin-top:6px">{{ form.employees.errors|striptags }}</div>{% endif %}
+  <table style="margin-top:8px"><tr><th style="width:40px"></th><th>Worker</th><th style="width:170px">Commission (UGX)</th></tr>
+  {% for r in form.employee_rows %}
+  <tr><td><input type="checkbox" name="employees" value="{{ r.emp.pk }}" id="emp{{ r.emp.pk }}" class="emp-check" {% if r.checked %}checked{% endif %} style="width:20px;height:20px;margin:0"></td>
+  <td><label for="emp{{ r.emp.pk }}" style="font-weight:600;margin:0">{{ r.emp.name }}</label></td>
+  <td><input type="number" min="0" step="1" inputmode="numeric" name="commission_{{ r.emp.pk }}" value="{{ r.value }}" class="emp-comm" style="margin:0"></td></tr>
+  {% empty %}<tr><td colspan="3" class="muted">No active workers yet. Add them under Workers.</td></tr>{% endfor %}
+  </table>
+  <div style="margin-top:8px;font-weight:800">Total commission for this car: UGX <span id="comm-total">0</span></div>
+</div>
+<script>
+(function(){
+  function recalc(){let t=0;document.querySelectorAll('.emp-check').forEach(c=>{const i=c.closest('tr').querySelector('.emp-comm');if(c.checked)t+=parseInt(i.value||0)||0;i.disabled=!c.checked;i.style.opacity=c.checked?1:.4;});const el=document.getElementById('comm-total');if(el)el.textContent=t.toLocaleString();}
+  document.addEventListener('input',e=>{if(e.target.matches('.emp-comm,.emp-check'))recalc();});
+  document.addEventListener('change',e=>{if(e.target.matches('.emp-check'))recalc();});
+  recalc();
+})();
+</script>

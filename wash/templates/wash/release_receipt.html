@@ -1,0 +1,39 @@
+{% extends 'wash/base.html' %}
+{% load static %}
+{% block title %}Release Receipt {{ visit.ticket_number }}{% endblock %}
+{% block content %}
+<style>
+.brand-mark{width:100%;margin:0 auto 8px;text-align:center;color:#000}.receipt-car-logo{display:block;width:100%;max-width:260px;height:auto;max-height:145px;object-fit:contain;margin:0 auto 5px;filter:grayscale(1)}.brand-name{font-size:22px;font-weight:1000;letter-spacing:1px;line-height:1;color:#000}.brand-tag{font-size:9px;font-weight:800;letter-spacing:2px;margin-top:4px;color:#000}.brand-mark:after{content:"";display:block;width:78%;margin:7px auto 0;border-top:2px solid #000}
+.release-slip{width:100%;max-width:380px;margin:16px auto;color:#000;background:#fff;font-family:Arial,sans-serif;padding:12px;text-align:center}
+.release-slip h1{font-size:20px;margin:0}.release-slip p{font-size:12px;margin:5px 0}.release-slip .plate{font-size:25px;font-weight:900;margin:12px 0}.release-slip table{width:100%;font-size:12px;border-collapse:collapse;text-align:left}.release-slip td{padding:5px 0;border-bottom:1px dashed #999}.release-slip td:last-child{text-align:right}.release-slip .rule{border-top:1px dashed #555;margin:10px 0}.release-slip .total{font-weight:900;font-size:16px}
+@media print{@page{size:80mm auto;margin:3mm}.wrap{width:74mm!important;max-width:none!important;margin:0!important;padding:0!important}.release-slip{width:74mm!important;max-width:none!important;margin:0!important;padding:0!important}.release-slip .no-print{display:none!important}body{background:#fff!important;color:#000!important;font-size:12px}.nav,.sidebar,.topbar{display:none!important}.card{box-shadow:none!important;border:0!important}}
+</style>
+<div class="card release-slip">
+<div class="brand-mark" aria-label="44 Auto Spa monochrome sports car logo">
+<img src="{% static 'wash/images/44-auto-spa-car-logo.png' %}" alt="44 Auto Spa sports car" class="receipt-car-logo">
+<div class="brand-name">44 AUTO SPA</div>
+<div class="brand-tag">CAR SERVICE AND DETAILING</div>
+</div>
+</div><div class="rule"></div>
+<p><b>VEHICLE RELEASE RECEIPT</b></p><p>Ticket: {{ visit.ticket_number }}</p>
+<div class="plate">{{ visit.vehicle.plate_number }}</div>
+<p>{{ visit.vehicle.make_model|default:'Vehicle' }}{% if visit.vehicle.color %} · {{ visit.vehicle.color }}{% endif %}</p>
+<div class="rule"></div>
+<table>
+{% for line in visit.service_lines.all %}<tr><td>{{ line.service.name }}</td><td>UGX {{ line.price|floatformat:0 }}</td></tr>{% empty %}<tr><td>{{ visit.service.name }}</td><td>UGX {{ visit.price|floatformat:0 }}</td></tr>{% endfor %}
+<tr><td>Registered</td><td>{{ visit.created_at|date:'d/m/Y H:i' }}</td></tr>
+<tr><td>Wash started</td><td>{{ visit.started_at|date:'d/m/Y H:i'|default:'—' }}</td></tr>
+<tr><td>Wash completed</td><td>{{ visit.completed_at|date:'d/m/Y H:i'|default:'—' }}</td></tr>
+<tr><td>Payment received</td><td>{{ payment.received_at|date:'d/m/Y H:i' }}</td></tr>
+<tr><td>Vehicle released</td><td>{{ visit.released_at|date:'d/m/Y H:i' }}</td></tr>
+<tr><td>Service total</td><td>UGX {{ visit.total|floatformat:0 }}</td></tr>
+<tr><td>Amount paid</td><td class="total">UGX {{ payment.amount|floatformat:0 }}</td></tr>
+<tr><td>Payment method</td><td>{{ payment.get_method_display }}</td></tr>
+{% if payment.reference %}<tr><td>Payment reference</td><td>{{ payment.reference }}</td></tr>{% endif %}
+</table>
+<div class="rule"></div><p><b>Wash attendants</b></p><p>{% for employee in visit.employees.all %}{{ employee.name }}{% if not forloop.last %}, {% endif %}{% empty %}Not assigned{% endfor %}</p>
+<p>Registered by: {{ visit.created_by }}</p><p>Cashier: {{ payment.received_by }}</p><p>Released by: {{ visit.released_by|default:'—' }}</p>
+<div class="rule"></div><p><b>Vehicle released successfully.</b></p><p>Thank you for choosing 44 Auto Spa!</p>
+<button class="btn no-print" onclick="window.print()">Print 80mm Release Receipt</button>
+</div>
+{% endblock %}

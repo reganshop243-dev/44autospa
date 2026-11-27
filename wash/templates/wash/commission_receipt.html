@@ -1,0 +1,14 @@
+{% extends 'wash/base.html' %}{% load static %}
+{% block title %}Commission payment{% endblock %}
+{% block content %}
+<style>
+.slip{width:100%;max-width:380px;margin:16px auto;color:#000;background:#fff;font-family:Arial,sans-serif;padding:12px}.slip h1{font-size:18px;margin:0;text-align:center}.slip p{font-size:12px;margin:4px 0}.slip table{width:100%;font-size:12px;border-collapse:collapse}.slip td,.slip th{padding:4px 0;border-bottom:1px dashed #999;white-space:normal}.slip td:last-child,.slip th:last-child{text-align:right}.slip .rule{border-top:1px dashed #555;margin:10px 0}.slip .total{font-size:18px;font-weight:900;text-align:center;margin:8px 0}.sig{margin-top:26px;border-top:1px solid #000;font-size:11px;padding-top:3px}
+@media print{@page{size:80mm auto;margin:3mm}.wrap{width:74mm!important;max-width:none!important;margin:0!important;padding:0!important}.slip{width:74mm!important;max-width:none!important;margin:0!important;padding:0!important}body{background:#fff!important;color:#000!important}.card{box-shadow:none!important;border:0!important}}
+</style>
+<div class="card slip"><h1>44 AUTO SPA</h1><p style="text-align:center"><b>WORKER COMMISSION PAYMENT</b></p><div class="rule"></div>
+<p>Worker: <b>{{payout.employee.name}}</b></p><p>Paid: {{payout.paid_at|date:'d/m/Y H:i'}}</p><p>Method: {{payout.get_method_display}}{% if payout.reference %} · {{payout.reference}}{% endif %}</p><p>Paid by: {{payout.paid_by}}</p>{% if payout.note %}<p>Note: {{payout.note}}</p>{% endif %}
+<div class="rule"></div><table><tr><th style="text-align:left">Car</th><th>UGX</th></tr>{% for i in items %}<tr><td>{{i.visit.created_at|date:'d/m'}} {{i.visit.vehicle.plate_number}} — {{i.visit.service_names}}</td><td>{{i.amount|floatformat:0}}</td></tr>{% endfor %}</table>
+<div class="rule"></div><p>Cars: {{items|length}}</p><div class="total">TOTAL UGX {{payout.amount|floatformat:0}}</div>
+<div class="sig">Worker signature</div><div class="sig">Paid by (signature)</div>
+<button class="btn no-print" style="margin-top:14px" onclick="window.print()">Print 80mm slip</button> <a class="btn light no-print" href="{% url 'commissions' %}">Back to commissions</a></div>
+{% endblock %}

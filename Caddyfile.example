@@ -1,0 +1,8 @@
+# HTTPS on the shop network with Caddy (https://caddyserver.com). Copy to "Caddyfile" and change the address.
+# Run the app with:  set SPA_BEHIND_PROXY=1  &  set SPA_HTTPS=1  &  python serve.py
+# Also set SPA_ALLOWED_HOSTS and SPA_CSRF_TRUSTED_ORIGINS (see SECURITY.md).
+192.168.1.30 {
+    tls internal
+    encode gzip
+    reverse_proxy 127.0.0.1:8000
+}

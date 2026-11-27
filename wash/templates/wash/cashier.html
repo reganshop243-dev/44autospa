@@ -1,0 +1,79 @@
+{% extends 'wash/base.html' %}
+{% block content %}
+<div class="toolbar">
+  <div><h1 style="margin:0">44 Auto Spa — Check-in & POS</h1><span class="muted">Register the vehicle first. Every wash must have a ticket.</span></div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(320px,1fr) minmax(420px,1.5fr);gap:18px;align-items:start">
+  <div class="card">
+    <h2 style="margin-top:0">Vehicle entrance</h2>
+    <p class="muted">Plate number is the primary identifier. Customer details are optional.</p>
+    <form method="post" id="checkin-form">
+      {% csrf_token %}
+      <div style="margin-bottom:12px">
+        <label>Services (select one or more)</label>
+        <select id="service-picker" name="service_ids" multiple size="5" style="width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px">
+          {% for service in service_options %}<option value="{{ service.id }}" data-price="{{ service.price }}" {% if service.id|stringformat:"s" in selected_service_ids %}selected{% endif %}>{{ service.name }} — UGX {{ service.price|floatformat:0 }}</option>{% endfor %}
+        </select>
+        <div class="muted" style="font-size:12px">Hold Ctrl (Windows) or Command (Mac) to select multiple services.</div>
+        <div id="service-price-lines" style="margin-top:10px;display:grid;gap:8px"></div>
+        <div style="display:flex;justify-content:space-between;font-weight:800;margin-top:10px"><span>Services subtotal</span><span id="service-subtotal">UGX 0</span></div>
+      </div>
+      {% if form.non_field_errors %}<div class="error">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form.plain_fields %}
+        {% if field.name == 'notes' %}{% include 'wash/_workers_commission.html' %}{% endif %}
+        <div style="margin-bottom:12px">
+          <label>{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}<div class="error">{{ field.errors|striptags }}</div>{% endif %}
+        </div>
+      {% endfor %}
+      <button class="btn ok" style="width:100%;font-size:16px;padding:12px">CHECK IN VEHICLE & CREATE TICKET</button>
+    </form>
+  </div>
+  <div>
+    <div class="card" style="margin-bottom:18px">
+      <div class="toolbar" style="margin:0"><div><h2 style="margin:0">Live wash queue</h2><span class="muted">Waiting → Washing → Completed → Paid → Released</span></div><a class="btn alt" href="{% url 'queue' %}">Full Queue</a></div>
+      <div class="tablewrap"><table><tr><th>Ticket</th><th>Plate</th><th>Service</th><th>Workers (commission)</th><th>Registered</th><th>Total</th><th>Status</th><th></th></tr>
+      {% for v in visits %}<tr><td><b>{{v.ticket_number}}</b></td><td><b>{{v.vehicle.plate_number}}</b></td><td>{{v.service_names}}</td><td>{% for c in v.commissions.all %}{{c.employee.name}} ({{c.amount|floatformat:0}}){% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td><td>{{v.created_at|date:'d M H:i'}}</td><td>UGX {{v.total|floatformat:0}}</td><td><span class="pill {{v.status|lower}}">{{v.get_status_display}}</span></td><td><a class="btn light" href="{% url 'visit_detail' v.id %}">Open</a></td></tr>{% empty %}<tr><td colspan="8">No active washes.</td></tr>{% endfor %}
+      </table></div>
+    </div>
+    <div class="card">
+      <div class="toolbar" style="margin:0"><div><h2 style="margin:0">Entrance camera detections</h2><span class="muted">Unreviewed detections need reconciliation.</span></div></div>
+      <div class="tablewrap"><table><tr><th>Time</th><th>Plate</th><th>Confidence</th><th>Camera</th><th>Match</th></tr>
+      {% for d in detections %}<tr><td>{{d.detected_at|date:'H:i:s'}}</td><td><b>{{d.plate_number|default:'Not read'}}</b></td><td>{{d.confidence|default:'—'}}</td><td>{{d.camera.name}}</td><td>{% if d.matched_visit %}{{d.matched_visit.ticket_number}}{% else %}<span class="pill cancelled">UNMATCHED</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="5">No unreviewed detections.</td></tr>{% endfor %}</table></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  const picker=document.getElementById('service-picker');
+  const lines=document.getElementById('service-price-lines');
+  const subtotal=document.getElementById('service-subtotal');
+  if(!picker || !lines) return;
+  const money=n=>'UGX '+Number(n||0).toLocaleString('en-US',{maximumFractionDigits:0});
+  function render(){
+    const selected=[...picker.selectedOptions];
+    const existing={};
+    lines.querySelectorAll('input').forEach(i=>existing[i.dataset.service]=i.value);
+    lines.innerHTML=''; let total=0;
+    selected.forEach(opt=>{
+      const id=opt.value, base=opt.dataset.price||'0';
+      const row=document.createElement('div'); row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,150px);gap:8px;align-items:center';
+      const name=document.createElement('span'); name.textContent=opt.textContent.split(' — ')[0];
+      const input=document.createElement('input'); input.type='number'; input.min='0'; input.step='1'; input.name='service_price_'+id; input.dataset.service=id; input.value=existing[id]!==undefined?existing[id]:base; input.required=true; input.setAttribute('aria-label','Price for '+name.textContent); input.style.cssText='width:100%;padding:9px;border:1px solid #cbd5e1;border-radius:7px';
+      input.addEventListener('input',update); row.append(name,input); lines.append(row); total+=Number(input.value||0);
+    });
+    update();
+  }
+  function update(){let total=0;lines.querySelectorAll('input').forEach(i=>total+=Number(i.value||0));subtotal.textContent=money(total);}
+  picker.addEventListener('change',render); lines.addEventListener('input',update);
+  const form=picker.closest('form');
+  form.addEventListener('submit',e=>{if(!picker.selectedOptions.length){e.preventDefault();alert('Select at least one service.');}});
+  render();
+})();
+</script>
+<script>
+const plate=document.querySelector('.plate-input');
+if(plate){plate.addEventListener('input',()=>{plate.value=plate.value.toUpperCase().replace(/\s+/g,' ').trimStart();});}
+</script>
+{% endblock %}

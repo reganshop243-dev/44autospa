@@ -1,0 +1,39 @@
+{% extends 'wash/base.html' %}{% load static %}
+{% block title %}Yard Control — 44 Auto Spa{% endblock %}
+{% block manifest %}<link rel="manifest" href="{% static 'wash/yard.webmanifest' %}">{% endblock %}
+{% block nav %}<div class="nav" style="padding:10px 14px"><a class="brand" href="{% url 'yard' %}"><img src="{% static 'wash/icons/icon-192.png' %}" style="width:32px;height:32px;border-radius:7px;vertical-align:middle;margin-right:8px">YARD CONTROL</a><span style="color:#bbb;font-size:13px">{{ user.get_username }}</span><form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button class="btn light" type="submit">Logout</button></form></div>{% endblock %}
+{% block content %}
+<style>
+.ycols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;align-items:start}
+.ycol h2{margin:0;font-size:17px}.ycol .hint{font-size:12px;color:var(--muted)}
+.ycar{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fff}
+.yplate{font-size:26px;font-weight:900;letter-spacing:1px}.ymeta{font-size:13px;color:#444;margin:3px 0}
+.ybtn{display:block;width:100%;margin-top:10px;min-height:54px;font-size:18px;border-radius:10px}
+.ycount{display:inline-block;min-width:28px;text-align:center;border-radius:999px;background:#111;color:#fff;font-weight:800;padding:2px 8px;margin-left:6px}
+.ysum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.ysum a{flex:1;min-width:120px;text-align:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;text-decoration:none;color:inherit;font-weight:700}.ysum b{display:block;font-size:22px}
+.yhold{margin-top:10px;font-size:13px;font-weight:700;color:#8a5a00;background:#fff4d6;border-radius:8px;padding:9px;text-align:center}
+</style>
+<form method="get" class="toolbar" style="margin-bottom:10px"><div><input name="q" value="{{q}}" placeholder="Find plate…" style="margin:0;font-size:17px"></div><div style="flex:0"><button class="btn">Find</button></div>{% if q %}<div style="flex:0"><a class="btn light" href="{% url 'yard' %}">Clear</a></div>{% endif %}</form>
+<div class="ysum">{% for c in columns %}<a href="#col-{{c.code}}"><b>{{c.visits|length}}</b>{{c.title|truncatechars:14}}</a>{% endfor %}<a href="#"><b>{{released_today}}</b>Released today</a></div>
+<div class="ycols">
+{% for c in columns %}
+<section class="ycol card" id="col-{{c.code}}"><h2>{{c.title}}<span class="ycount">{{c.visits|length}}</span></h2><div class="hint">{{c.hint}}</div>
+{% for v in c.visits %}<div class="ycar"><div class="yplate">{{v.vehicle.plate_number}}</div>
+<div class="ymeta">{{v.vehicle.make_model|default:'Vehicle'}}{% if v.vehicle.color %} · {{v.vehicle.color}}{% endif %}</div>
+<div class="ymeta"><b>{{v.service_names}}</b></div>
+<div class="ymeta">Workers: {% for e in v.employees.all %}{{e.name}}{% if not forloop.last %}, {% endif %}{% empty %}not assigned{% endfor %}</div>
+<div class="ymeta" style="color:#777">In since {{v.created_at|date:'H:i'}}{% if v.started_at and c.code != 'WAITING' %} · started {{v.started_at|date:'H:i'}}{% endif %}{% if v.completed_at and c.code in 'COMPLETED PAID' %} · finished {{v.completed_at|date:'H:i'}}{% endif %}</div>
+{% if v.notes %}<div class="ymeta">📝 {{v.notes|truncatechars:80}}</div>{% endif %}
+{% if c.code == 'WAITING' %}<form method="post" action="{% url 'yard_action' v.id 'start' %}">{% csrf_token %}<button class="btn alt ybtn">▶ START WASHING</button></form>
+{% elif c.code == 'WASHING' %}<form method="post" action="{% url 'yard_action' v.id 'finish' %}">{% csrf_token %}<button class="btn ok ybtn">✔ FINISHED WASHING</button></form>
+{% elif c.code == 'COMPLETED' %}<div class="yhold">Do not release — customer has not paid yet</div>
+{% else %}<form method="post" action="{% url 'yard_action' v.id 'release' %}" onsubmit="return confirm('Release {{v.vehicle.plate_number|escapejs}} to the customer?')">{% csrf_token %}<button class="btn warn ybtn">🚗 RELEASE VEHICLE</button></form>{% endif %}
+</div>{% empty %}<p class="muted" style="margin-top:12px">No cars.</p>{% endfor %}
+</section>{% endfor %}
+</div>
+<p class="muted" style="text-align:center;margin-top:16px;font-size:12px">Updates itself every 20 seconds.</p>
+<script>
+let lastTouch=Date.now();['touchstart','mousedown','keydown'].forEach(e=>document.addEventListener(e,()=>lastTouch=Date.now(),{passive:true}));
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastTouch>8000&&document.activeElement.tagName!=='INPUT')location.reload();},20000);
+</script>
+{% endblock %}

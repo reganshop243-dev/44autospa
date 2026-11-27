@@ -1,0 +1,224 @@
+
+{% extends 'wash/base.html' %}
+{% load static %}
+
+{% block title %}Receipt {{ visit.ticket_number }}{% endblock %}
+
+{% block content %}
+<style>
+.brand-mark {
+    width: 100%;
+    margin: 0 auto 8px;
+    text-align: center;
+    color: #000;
+}
+
+.receipt-car-logo {
+    display: block;
+    width: 100%;
+    max-width: 260px;
+    height: auto;
+    max-height: 145px;
+    object-fit: contain;
+    margin: 0 auto 5px;
+    filter: grayscale(1);
+}
+
+.brand-name {
+    font-size: 22px;
+    font-weight: 1000;
+    letter-spacing: 1px;
+    line-height: 1;
+    color: #000;
+}
+
+.brand-tag {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    margin-top: 4px;
+    color: #000;
+}
+
+.brand-mark:after {
+    content: "";
+    display: block;
+    width: 78%;
+    margin: 7px auto 0;
+    border-top: 2px solid #000;
+}
+
+.receipt {
+    width: 100%;
+    max-width: 380px;
+    margin: 16px auto;
+    text-align: center;
+    font-family: Arial, sans-serif;
+    color: #000;
+}
+
+.receipt h1 {
+    font-size: 20px;
+    margin: 0;
+}
+
+.receipt p {
+    margin: 5px 0;
+    font-size: 13px;
+}
+
+.receipt .plate {
+    font-size: 23px;
+    font-weight: 900;
+    margin: 12px 0;
+}
+
+.receipt .total {
+    font-size: 18px;
+    font-weight: 900;
+}
+
+.receipt table {
+    width: 100%;
+    font-size: 12px;
+    border-collapse: collapse;
+}
+
+.receipt td {
+    padding: 5px 0;
+    border-bottom: 1px dashed #888;
+    white-space: normal;
+}
+
+.receipt .line {
+    border-top: 1px dashed #555;
+    margin: 10px 0;
+}
+
+@media print {
+    @page {
+        size: 80mm auto;
+        margin: 3mm;
+    }
+
+    body {
+        background: #fff !important;
+        color: #000 !important;
+        font-size: 12px;
+    }
+
+    .wrap {
+        max-width: none !important;
+        width: 74mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .receipt {
+        width: 74mm !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border: 0 !important;
+    }
+
+    .receipt .no-print,
+    .nav {
+        display: none !important;
+    }
+
+    .card {
+        box-shadow: none !important;
+        border: 0 !important;
+        padding: 0 !important;
+    }
+}
+</style>
+
+<div class="card receipt">
+
+    <div class="brand-mark">
+        <img
+            src="{% static 'wash/images/44-auto-spa-car-logo.png' %}"
+            alt="44 Auto Spa sports car"
+            class="receipt-car-logo"
+        >
+        <div class="brand-name">44 AUTO SPA</div>
+        <div class="brand-tag">CAR SERVICE AND DETAILING</div>
+    </div>
+
+    <div class="line"></div>
+
+    <p>WASH RECEIPT · {{ visit.ticket_number }}</p>
+
+    <div class="plate">{{ visit.vehicle.plate_number }}</div>
+
+    <p>{{ visit.service_names }}</p>
+
+    <p>
+        Registered:
+        {{ visit.created_at|date:'d M Y H:i' }}
+    </p>
+
+    <div class="line"></div>
+
+    <table>
+        {% for line in visit.service_lines.all %}
+        <tr>
+            <td>{{ line.service.name }}</td>
+            <td style="text-align:right">UGX {{ line.price|floatformat:0 }}</td>
+        </tr>
+        {% empty %}
+        <tr><td>{{ visit.service.name }}</td><td style="text-align:right">UGX {{ visit.price|floatformat:0 }}</td></tr>
+        {% endfor %}
+
+        {% if visit.discount %}
+        <tr>
+            <td>Discount</td>
+            <td style="text-align:right">
+                UGX {{ visit.discount|floatformat:0 }}
+            </td>
+        </tr>
+        {% endif %}
+
+        <tr>
+            <td class="total">TOTAL</td>
+            <td class="total" style="text-align:right">
+                UGX {{ visit.total|floatformat:0 }}
+            </td>
+        </tr>
+    </table>
+
+    <div class="line"></div>
+
+    <p><b>Workers who washed the vehicle</b></p>
+
+    <p>
+        {% for e in visit.employees.all %}
+            {{ e.name }}{% if not forloop.last %}, {% endif %}
+        {% empty %}
+            Not assigned
+        {% endfor %}
+    </p>
+
+    <p>Paid by: {{ payment.get_method_display }}</p>
+
+    {% if payment.reference %}
+        <p>Ref: {{ payment.reference }}</p>
+    {% endif %}
+
+    <p>Cashier: {{ payment.received_by }}</p>
+
+    <p>{{ payment.received_at|date:'d M Y H:i' }}</p>
+
+    <div class="line"></div>
+
+    <p>Thank you for choosing 44 Auto Spa!</p>
+
+    <button class="btn no-print" onclick="window.print()">
+        Print 80mm Receipt
+    </button>
+
+</div>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends 'wash/base.html' %}{% block content %}<div style="max-width:720px;margin:auto"><div class="card"><h1 style="margin-top:0">Edit ticket {{visit.ticket_number}}</h1>
+<p class="muted">Allowed until the customer pays. Every change is recorded in the audit log with who made it.</p>
+<form method="post">{% csrf_token %}{{form.non_field_errors}}
+{% for field in form %}<div style="margin-bottom:12px"><label>{{field.label}}</label>{{field}}{% if field.errors %}<div class="error" style="color:#b91c1c;font-weight:700">{{field.errors|striptags}}</div>{% endif %}{% if field.name == 'price' %}<span class="muted" style="font-size:13px">Service price: UGX <b id="listprice">{{visit.service.price|floatformat:0}}</b>. Change this box if the customer was given a special price.</span>{% endif %}</div>{% endfor %}
+<div class="card" style="background:#fafafa;margin-bottom:12px">Customer pays: <b style="font-size:22px">UGX <span id="newtotal">0</span></b></div>
+<div class="actions"><button class="btn ok">Save changes</button><a class="btn light" href="{% url 'visit_detail' visit.id %}">Cancel</a></div></form></div></div>
+{{ prices|json_script:"price-map" }}
+<script>
+(function(){
+  const prices=JSON.parse(document.getElementById('price-map').textContent);
+  const svc=document.getElementById('id_service'),price=document.getElementById('id_price'),disc=document.getElementById('id_discount');
+  let last=svc.value;
+  function total(){const t=Math.max(0,(parseInt(price.value)||0)-(parseInt(disc.value)||0));document.getElementById('newtotal').textContent=t.toLocaleString();}
+  svc.addEventListener('change',()=>{ // new service: start from its normal price (you can still change it)
+    if(prices[svc.value]!==undefined){price.value=prices[svc.value];document.getElementById('listprice').textContent=prices[svc.value].toLocaleString();} last=svc.value; total();});
+  price.addEventListener('input',total);disc.addEventListener('input',total);total();
+})();
+</script>{% endblock %}
