@@ -1,0 +1,91 @@
+{% extends 'wash/base.html' %}
+{% block title %}Sync status | 44 Auto Spa{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div><div class="eyebrow">Cloud connection</div><h1>Synchronization</h1>
+    <p>This is the <strong>{{ node_name }}</strong> server.
+    {% if peer %}Peer: {{ peer_url }}{% elif node_name == 'ONLINE' %}The shop server sends its changes here and receives online changes.{% else %}Synchronization is not configured on this server.{% endif %}</p>
+  </div>
+  {% if peer %}<form method="post" action="{% url 'sync_now' %}">{% csrf_token %}<button class="btn">↻ Sync now</button></form>{% endif %}
+</section>
+
+<div class="cards">
+  <article class="card metric-card">
+    <div class="eyebrow">Last successful sync</div>
+    <div class="num" style="font-size:21px">{% if st.last_success_at %}{{ st.last_success_at|date:'d M, H:i' }}{% else %}Not yet{% endif %}</div>
+    <p class="muted" style="font-size:12px;margin-bottom:0">{{ "Event queue status"|default:"Waiting for first successful exchange" }}</p>
+  </article>
+  {% if peer %}
+  <article class="card metric-card">
+    <div class="eyebrow">Changes waiting to send</div><div class="num">{{ pending }}</div>
+    <p class="muted" style="font-size:12px;margin-bottom:0">Queued changes stay on this server until acknowledged.</p>
+  </article>
+  {% endif %}
+  <article class="card metric-card">
+    <div class="eyebrow">Waiting for parent records</div><div class="num">{{ deferred }}</div>
+    <p class="muted" style="font-size:12px;margin-bottom:0">Records waiting for related data to arrive.</p>
+  </article>
+  <article class="card metric-card">
+    <div class="eyebrow">Conflicts requiring attention</div>
+    <div class="num" style="color:{% if conflicts %}#c92732{% else %}#13834b{% endif %}">{{ conflicts|length }}</div>
+    <p class="muted" style="font-size:12px;margin-bottom:0">A conflict is not the same as a successful sync.</p>
+  </article>
+</div>
+
+{% if st.last_error %}<div class="alert error" style="margin-top:16px"><strong>Last synchronization error</strong><br>{{ st.last_error }}</div>{% endif %}
+{% if node_name == 'ONLINE' and not token_set %}<div class="alert error" style="margin-top:16px">The sync authentication secret is not configured on this server.</div>{% endif %}
+{% if conflicts %}
+  <div class="alert warning" style="margin-top:16px">
+    <strong>⚠ {{ conflicts|length }} unresolved conflicts</strong><br>
+    Some records may be missing from one database. Do not manually mark them resolved or assume cloud financial totals are complete until each failed record is repaired and retried.
+  </div>
+{% endif %}
+
+<section class="card" style="margin-top:18px">
+  <div class="section-title" style="margin-top:0">
+    <h2>Conflict details</h2>
+    {% if conflicts %}<span class="pill cancelled">{{ conflicts|length }} open</span>{% else %}<span class="pill completed">No open conflicts</span>{% endif %}
+  </div>
+  <p class="muted" style="font-size:13px">Review the model, record identifier and error. Acknowledging or reviewing a conflict does not repair the underlying record.</p>
+  {% if conflicts %}
+    <div class="tablewrap">
+      <table style="min-width:720px">
+        <thead><tr><th>When</th><th>Model</th><th>Record</th><th>Issue</th><th>Details</th></tr></thead>
+        <tbody>
+        {% for c in conflicts %}
+          <tr>
+            <td>{{ c.received_at|date:'d M, H:i' }}</td>
+            <td><strong>{{ c.model_label|default:"Unknown" }}</strong></td>
+            <td style="font-family:monospace;font-size:11px">{{ c.object_uuid|default:"—" }}</td>
+            <td><span class="pill cancelled">{{ "Sync error" }}</span></td>
+            <td style="white-space:normal;min-width:260px">{{ c.error|default:"No error details recorded" }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="recent-mobile">
+      {% for c in conflicts %}
+        <article class="recent-item" style="grid-template-columns:1fr">
+          <strong>{{ c.model_label|default:"Unknown" }}</strong>
+          <span class="muted" style="font:11px monospace;overflow-wrap:anywhere">{{ c.object_uuid|default:"—" }}</span>
+          <span class="pill cancelled" style="width:max-content">{{ "Sync error" }}</span>
+          <span style="white-space:normal">{{ c.error|default:"No error details recorded" }}</span>
+          <span class="muted" style="font-size:11px">{{ c.received_at }}</span>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="alert" style="margin:0">No unresolved synchronization conflicts are currently reported.</div>
+  {% endif %}
+  {% if reviewed %}
+    <details style="margin-top:16px"><summary style="font-weight:850;cursor:pointer;padding:8px 0">Recently reviewed records ({{ reviewed|length }})</summary>
+      <div class="tablewrap" style="margin-top:10px"><table><tbody>
+      {% for c in reviewed %}
+        <tr><td>{{ c.model_label|default:"Unknown" }}</td><td>{{ c.error|default:"Reviewed" }}</td><td>{{ c.received_at }}</td></tr>
+      {% endfor %}
+      </tbody></table></div>
+    </details>
+  {% endif %}
+</section>
+{% endblock %}

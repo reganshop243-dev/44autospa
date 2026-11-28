@@ -186,13 +186,8 @@ def visit_create(request):
 def cashier(request):
     # One vehicle ticket can contain several individually priced services.
     if request.method == 'POST':
-        # Backward compatibility for older cashier clients that submitted one `service` field.
-        post_data = request.POST
-        if not post_data.getlist('service_ids') and post_data.get('service'):
-            post_data = post_data.copy()
-            post_data.setlist('service_ids', [post_data.get('service')])
-        form = QuickWashForm(post_data)
-        selected_ids = post_data.getlist('service_ids')
+        form = QuickWashForm(request.POST)
+        selected_ids = request.POST.getlist('service_ids')
         if form.is_valid():
             services = list(form.cleaned_data['service_ids'])
             priced_lines = []
@@ -248,8 +243,10 @@ def cashier(request):
                         visit = WashVisit.objects.create(vehicle=vehicle, service=first_service,
                             price=subtotal, list_price=sum((svc.price for svc, _ in priced_lines), Decimal('0')),
                             discount=discount, notes=form.cleaned_data.get('notes', ''), created_by=request.user)
-                        for svc, price in priced_lines:
-                            WashVisitService.objects.create(visit=visit, service=svc, price=price, list_price=svc.price)
+                        WashVisitService.objects.bulk_create([
+                            WashVisitService(visit=visit, service=svc, price=price, list_price=svc.price)
+                            for svc, price in priced_lines
+                        ])
                         save_commissions(visit, form.cleaned_data['commissions'])
                         service_summary = ', '.join(f'{svc.name} UGX {price:,.0f}' for svc, price in priced_lines)
                         audit(request, 'CREATE', visit, f'Check-in: {vehicle.plate_number}; {service_summary}; Total UGX {visit.total:,.0f}; commissions: {commission_summary(visit.commissions.select_related("employee"))}')
@@ -332,13 +329,9 @@ def change_status(request, pk, status):
         if status == 'WASHING': fields['started_at'] = now
         elif status == 'COMPLETED': fields['completed_at'] = now
         elif status == 'RELEASED': fields.update(released_at=now, released_by=request.user)
-        changed = WashVisit.objects.filter(pk=pk, status=old).first()
-        if not changed:
+        if not WashVisit.objects.filter(pk=pk, status=old).update(**fields):
             return visit, False
-        for field, value in fields.items():
-            setattr(changed, field, value)
-        changed.save(update_fields=list(fields))
-        visit = changed
+        visit.refresh_from_db()
         audit(request, 'RELEASE' if status == 'RELEASED' else 'STATUS', visit, f'{old} → {status} for {visit.ticket_number}')
     return visit, True
 
@@ -760,9 +753,7 @@ def commission_pay(request, employee_id):
                     return redirect(request.get_full_path())
                 total = sum(c.amount for c in chosen)
                 payout = CommissionPayout.objects.create(employee=emp, amount=total, method=form.cleaned_data['method'], reference=form.cleaned_data['reference'], note=form.cleaned_data['note'], paid_by=request.user)
-                for commission in chosen:
-                    commission.payout = payout
-                    commission.save(update_fields=['payout'])
+                VisitCommission.objects.filter(pk__in=[c.pk for c in chosen]).update(payout=payout)
                 audit(request, 'PAY', payout, f'Commission paid to {emp.name}: UGX {total:,.0f} for {len(chosen)} car(s) via {payout.get_method_display()}')
             messages.success(request, f'Paid UGX {total:,.0f} to {emp.name} for {len(chosen)} car(s).')
             return redirect('commission_receipt', payout.pk)
@@ -812,17 +803,12 @@ def visit_edit(request, pk):
             if c['discount'] != fresh.discount: changes.append(f'discount {fresh.discount:,.0f} → {c["discount"]:,.0f}')
             if c['notes'] != fresh.notes: changes.append('notes changed')
             money = any(x.startswith(('price', 'discount', 'service')) for x in changes)
-            locked = WashVisit.objects.filter(pk=pk, status=fresh.status, payment__isnull=True).first()
-            if not locked:
+            updated = WashVisit.objects.filter(pk=pk, status=fresh.status, payment__isnull=True).update(
+                vehicle=vehicle, service=c['service'], price=c['price'], discount=c['discount'],
+                adjust_reason=c['adjust_reason'], notes=c['notes'],
+                list_price=fresh.list_price if fresh.list_price is not None else fresh.service.price)
+            if not updated:
                 return HttpResponseForbidden('This ticket changed while you were editing. Please open it again.')
-            locked.vehicle = vehicle
-            locked.service = c['service']
-            locked.price = c['price']
-            locked.discount = c['discount']
-            locked.adjust_reason = c['adjust_reason']
-            locked.notes = c['notes']
-            locked.list_price = fresh.list_price if fresh.list_price is not None else fresh.service.price
-            locked.save(update_fields=['vehicle', 'service', 'price', 'discount', 'adjust_reason', 'notes', 'list_price'])
             # Keep the itemized service lines synchronized when an older ticket is edited.
             WashVisitService.objects.filter(visit=fresh).delete()
             WashVisitService.objects.create(visit=fresh, service=c['service'], price=c['price'],

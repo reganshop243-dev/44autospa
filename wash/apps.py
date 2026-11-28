@@ -6,4 +6,3 @@ class WashConfig(AppConfig):
 
     def ready(self):
         from . import signals  # noqa: F401
-        from . import sync  # noqa: F401

@@ -58,23 +58,3 @@ class CommissionPayoutAdmin(admin.ModelAdmin):
     list_filter = ('employee', 'method', 'paid_at')
     readonly_fields = ('employee', 'amount', 'method', 'reference', 'note', 'paid_by', 'paid_at')
     def has_delete_permission(self, request, obj=None): return False
-
-from .models import SyncEvent, SyncPeerState, SyncConflict
-
-@admin.register(SyncPeerState)
-class SyncPeerStateAdmin(admin.ModelAdmin):
-    list_display = ('peer_url', 'last_success_at', 'last_pulled_at', 'last_pulled_id')
-    readonly_fields = ('peer_url', 'last_pulled_at', 'last_pulled_id', 'last_success_at', 'last_error')
-
-@admin.register(SyncConflict)
-class SyncConflictAdmin(admin.ModelAdmin):
-    list_display = ('received_at', 'model_label', 'object_uuid', 'resolved_at')
-    list_filter = ('model_label', 'resolved_at')
-    search_fields = ('error', 'model_label', 'object_uuid')
-    readonly_fields = ('event_id', 'model_label', 'object_uuid', 'payload', 'error', 'received_at', 'resolved_at')
-
-@admin.register(SyncEvent)
-class SyncEventAdmin(admin.ModelAdmin):
-    list_display = ('changed_at', 'model_label', 'operation', 'source_node', 'acknowledged_at')
-    list_filter = ('model_label', 'operation', 'source_node', 'acknowledged_at')
-    readonly_fields = [f.name for f in SyncEvent._meta.fields]

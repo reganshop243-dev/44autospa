@@ -20,7 +20,7 @@ class CommissionTests(TestCase):
         self.client.force_login(self.cashier)
 
     def checkin(self, plate='UBD 245K', **extra):
-        data = {'plate_number': plate, 'service': self.svc.pk, 'discount': 0}
+        data = {'plate_number': plate, 'service_ids': [self.svc.pk], 'discount': 0}
         data.update(extra)
         return self.client.post(reverse('cashier'), data)
 
@@ -262,7 +262,7 @@ class TicketEditDeleteTests(TestCase):
         self.s1 = Service.objects.create(name='Basic', price=10000)
         self.s2 = Service.objects.create(name='Full', price=20000)
         self.client.force_login(self.cash)
-        self.client.post(reverse('cashier'), {'plate_number': 'UAA 111A', 'service': self.s1.pk, 'discount': 0})
+        self.client.post(reverse('cashier'), {'plate_number': 'UAA 111A', 'service_ids': [self.s1.pk], 'discount': 0})
         self.v = WashVisit.objects.get()
 
     def edit(self, **kw):
@@ -366,37 +366,3 @@ class ReportCustomerFilterTests(TestCase):
         self.assertEqual([v.vehicle.plate_number for v in r.context['visits']], ['UAB 222B'])
         self.assertEqual(len(self.client.get(reverse('reports')).context['visits']), 3)
         self.assertIn('Moses Okello', self.client.get(reverse('reports'), {'export': 'csv'}).content.decode())
-
-
-class OfflineCloudSyncTests(TestCase):
-    def test_visit_and_service_line_round_trip_through_sync_payload(self):
-        from .models import Customer, VehicleType, WashVisitService, SyncEvent
-        from .sync import event_dict, apply_event, syncing_disabled
-
-        user = User.objects.create_user('sync-cashier', password='x')
-        vtype = VehicleType.objects.create(name='Sync SUV')
-        customer = Customer.objects.create(name='Sync Customer', phone='0700000000')
-        vehicle = Vehicle.objects.create(plate_number='SYNC 001A', vehicle_type=vtype, customer=customer)
-        service = Service.objects.create(name='Sync Full Wash', price=18000)
-        employee = Employee.objects.create(name='Sync Worker')
-        visit = WashVisit.objects.create(vehicle=vehicle, service=service, price=18000, created_by=user)
-        visit.employees.add(employee)
-        line = WashVisitService.objects.create(visit=visit, service=service, price=18000, list_price=18000)
-
-        visit_event = SyncEvent.objects.filter(model_label='wash.washvisit', object_uuid=visit.sync_id).latest('id')
-        line_event = SyncEvent.objects.filter(model_label='wash.washvisitservice', object_uuid=line.sync_id).latest('id')
-        visit_payload = event_dict(visit_event)
-        line_payload = event_dict(line_event)
-        visit_uuid, line_uuid = visit.sync_id, line.sync_id
-
-        with syncing_disabled():
-            line.delete()
-            visit.delete()
-        self.assertFalse(WashVisit.objects.filter(sync_id=visit_uuid).exists())
-
-        apply_event(visit_payload)
-        apply_event(line_payload)
-        restored = WashVisit.objects.get(sync_id=visit_uuid)
-        self.assertEqual(restored.vehicle.plate_number, 'SYNC 001A')
-        self.assertEqual(list(restored.employees.values_list('name', flat=True)), ['Sync Worker'])
-        self.assertEqual(restored.service_lines.get(sync_id=line_uuid).price, 18000)

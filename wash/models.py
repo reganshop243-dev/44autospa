@@ -1,30 +1,9 @@
 from decimal import Decimal
-import uuid
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
-
-
-class SyncTrackedModel(models.Model):
-    """Stable cross-database identity and version metadata for offline/cloud sync."""
-    sync_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
-    sync_updated_at = models.DateTimeField(default=timezone.now, db_index=True)
-    sync_origin = models.CharField(max_length=64, blank=True, default='')
-
-    class Meta:
-        abstract = True
-
-    def save(self, *args, **kwargs):
-        preserve = kwargs.pop('sync_preserve_timestamp', False)
-        if not preserve:
-            from django.conf import settings
-            self.sync_updated_at = timezone.now()
-            self.sync_origin = getattr(settings, 'SPA_SYNC_NODE_ID', 'local')
-            update_fields = kwargs.get('update_fields')
-            if update_fields is not None:
-                kwargs['update_fields'] = set(update_fields) | {'sync_updated_at', 'sync_origin'}
-        return super().save(*args, **kwargs)
-
+import uuid
+from .sync.models import SyncTrackedModel
 
 class Customer(SyncTrackedModel):
     name = models.CharField(max_length=120, blank=True)
@@ -211,39 +190,6 @@ class LoginAttempt(models.Model):
     class Meta: ordering=['-created_at']
 
 
-class SyncEvent(models.Model):
-    """Durable outbound change queue; events remain until the peer acknowledges them."""
-    event_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
-    model_label = models.CharField(max_length=120, db_index=True)
-    object_uuid = models.UUIDField(db_index=True)
-    operation = models.CharField(max_length=12, choices=[('UPSERT', 'Upsert'), ('DELETE', 'Delete')])
-    payload = models.JSONField(default=dict, blank=True)
-    source_node = models.CharField(max_length=64, db_index=True)
-    changed_at = models.DateTimeField(default=timezone.now, db_index=True)
-    acknowledged_at = models.DateTimeField(null=True, blank=True, db_index=True)
-
-    class Meta:
-        ordering = ['changed_at', 'id']
-        indexes = [models.Index(fields=['acknowledged_at', 'changed_at'])]
-
-
-class SyncReceipt(models.Model):
-    """Deduplication ledger for remote events already applied on this database."""
-    event_id = models.UUIDField(unique=True)
-    received_at = models.DateTimeField(auto_now_add=True)
-
-
-class SyncTombstone(models.Model):
-    """Prevents an old upsert from resurrecting a record deleted on the other node."""
-    model_label = models.CharField(max_length=120)
-    object_uuid = models.UUIDField()
-    changed_at = models.DateTimeField()
-    source_node = models.CharField(max_length=64, blank=True)
-
-    class Meta:
-        constraints = [models.UniqueConstraint(fields=['model_label', 'object_uuid'], name='uniq_sync_tombstone')]
-
-
 class SyncPeerState(models.Model):
     peer_url = models.CharField(max_length=500, unique=True)
     last_pulled_at = models.DateTimeField(null=True, blank=True)
@@ -252,8 +198,38 @@ class SyncPeerState(models.Model):
     last_error = models.TextField(blank=True)
 
 
+class SyncReceipt(models.Model):
+    event_id = models.UUIDField(unique=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+
+
+class SyncEvent(models.Model):
+    OPERATION_CHOICES = [('UPSERT', 'Upsert'), ('DELETE', 'Delete')]
+    event_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    model_label = models.CharField(max_length=120, db_index=True)
+    object_uuid = models.UUIDField(db_index=True)
+    operation = models.CharField(max_length=12, choices=OPERATION_CHOICES)
+    payload = models.JSONField(default=dict, blank=True)
+    source_node = models.CharField(max_length=64, db_index=True)
+    changed_at = models.DateTimeField(default=timezone.now, db_index=True)
+    acknowledged_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    class Meta:
+        ordering = ['changed_at', 'id']
+        indexes = [models.Index(fields=['acknowledged_at', 'changed_at'], name='wash_syncev_acknowl_076b9f_idx')]
+
+
+class SyncTombstone(models.Model):
+    model_label = models.CharField(max_length=120)
+    object_uuid = models.UUIDField()
+    changed_at = models.DateTimeField()
+    source_node = models.CharField(max_length=64, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('model_label', 'object_uuid'), name='uniq_sync_tombstone')]
+
+
 class SyncConflict(models.Model):
-    """Durable record of a change that could not be merged automatically."""
     event_id = models.UUIDField(unique=True)
     model_label = models.CharField(max_length=120, blank=True)
     object_uuid = models.UUIDField(null=True, blank=True)

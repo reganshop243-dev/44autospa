@@ -21,7 +21,7 @@ class Command(BaseCommand):
                         event_id=uuid.uuid4(), model_label=model._meta.label_lower,
                         object_uuid=obj.sync_id, operation='UPSERT',
                         payload=serialize_instance(obj),
-                        source_node=getattr(settings, 'SPA_SYNC_NODE_ID', 'local'),
+                        source_node=getattr(settings, 'SPA_NODE_NAME', 'LOCAL'),
                         changed_at=obj.sync_updated_at or timezone.now(),
                     )
                     total += 1

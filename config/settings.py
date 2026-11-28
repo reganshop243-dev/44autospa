@@ -22,7 +22,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # ---------------------------------------------------------------------------------
 import os
 import secrets
-import uuid
 
 
 def _env_bool(name, default=False):
@@ -39,6 +38,9 @@ def _load_secret_key():
     key = os.environ.get('SPA_SECRET_KEY')
     if key:
         return key
+    if os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('RAILWAY_PROJECT_ID'):
+        from django.core.exceptions import ImproperlyConfigured
+        raise ImproperlyConfigured('Set the SPA_SECRET_KEY variable on Railway (a long random string).')
     path = BASE_DIR / '.secret_key'
     if path.exists():
         return path.read_text().strip()
@@ -53,22 +55,34 @@ def _load_secret_key():
 
 SECRET_KEY = _load_secret_key()
 
+# Railway (online server) sets these variables itself.
+ON_RAILWAY = bool(os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('RAILWAY_PROJECT_ID'))
+RAILWAY_DOMAIN = os.environ.get('RAILWAY_PUBLIC_DOMAIN', '').strip()
+
 # Debug mode shows source code and settings to anyone who triggers an error: keep it OFF on the LAN.
 DEBUG = _env_bool('SPA_DEBUG', False)
 
 # Only these addresses/names may be used to reach the system (add the server's LAN address / host name).
-_railway_domain = os.environ.get('RAILWAY_PUBLIC_DOMAIN', '').strip()
-_default_hosts = ['127.0.0.1', 'localhost', '192.168.1.30'] + ([_railway_domain] if _railway_domain else [])
-ALLOWED_HOSTS = _env_list('SPA_ALLOWED_HOSTS', _default_hosts)
-_default_csrf = [f'https://{_railway_domain}'] if _railway_domain else []
-CSRF_TRUSTED_ORIGINS = _env_list('SPA_CSRF_TRUSTED_ORIGINS', _default_csrf)
+ALLOWED_HOSTS = _env_list('SPA_ALLOWED_HOSTS', ['127.0.0.1', 'localhost', '192.168.1.30'])
+CSRF_TRUSTED_ORIGINS = _env_list('SPA_CSRF_TRUSTED_ORIGINS', [])
+if ON_RAILWAY:
+    ALLOWED_HOSTS.append('healthcheck.railway.app')      # Railway's health checks use this host name
+if RAILWAY_DOMAIN:        # the generated *.up.railway.app address (a custom domain can be added to SPA_ALLOWED_HOSTS)
+    ALLOWED_HOSTS.append(RAILWAY_DOMAIN)
+    CSRF_TRUSTED_ORIGINS.append('https://' + RAILWAY_DOMAIN)
 
 # Set SPA_HTTPS=1 once the system is served over HTTPS (see SECURITY.md); it makes cookies HTTPS-only.
-SPA_HTTPS = _env_bool('SPA_HTTPS', False)
+SPA_HTTPS = _env_bool('SPA_HTTPS', ON_RAILWAY)
 # Set SPA_BEHIND_PROXY=1 only when a reverse proxy on the same computer (e.g. Caddy) sits in front of the app.
-SPA_BEHIND_PROXY = _env_bool('SPA_BEHIND_PROXY', False)
+SPA_BEHIND_PROXY = _env_bool('SPA_BEHIND_PROXY', ON_RAILWAY)
+# Header that carries the real visitor address. Railway overwrites X-Real-IP at its edge, so it can be trusted there.
+SPA_CLIENT_IP_HEADER = os.environ.get('SPA_CLIENT_IP_HEADER', 'X-Real-IP' if ON_RAILWAY else '')
 if SPA_BEHIND_PROXY:
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+if SPA_HTTPS and ON_RAILWAY:     # the online server is HTTPS-only
+    SECURE_HSTS_SECONDS = 60 * 60 * 24 * 30
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r'^health/$']
 SESSION_COOKIE_SECURE = SPA_HTTPS
 CSRF_COOKIE_SECURE = SPA_HTTPS
 SESSION_COOKIE_HTTPONLY = True
@@ -82,6 +96,23 @@ SECURE_REFERRER_POLICY = 'same-origin'
 # Django admin: moved off the well-known /admin/ address and, unless allowed, reachable only from the server computer.
 SPA_ADMIN_URL = os.environ.get('SPA_ADMIN_URL', 'admin/').strip('/') + '/'
 SPA_ADMIN_FROM_LAN = _env_bool('SPA_ADMIN_FROM_LAN', False)
+
+# ---------------------------------------------------------------------------------
+# Two-database sync (shop server <-> online server). See SYNC.md.
+#   Online (Railway):  SPA_SYNC_TOKEN=<long secret>
+#   Shop server:       SPA_SYNC_TOKEN=<same secret>   SPA_SYNC_PEER_URL=https://<your-app>.up.railway.app
+# ---------------------------------------------------------------------------------
+SPA_SYNC_TOKEN = os.environ.get('SPA_SYNC_TOKEN', '').strip()
+SPA_SYNC_PEER_URL = os.environ.get('SPA_SYNC_PEER_URL', '').strip()
+SPA_SYNC_INTERVAL = float(os.environ.get('SPA_SYNC_INTERVAL', '5'))      # how often the shop asks the online server for news
+SPA_SYNC_USERS = _env_bool('SPA_SYNC_USERS', True)                       # copy logins (password hashes) from shop to online
+# Online (PostgreSQL) server: only hand out changes older than this many seconds, so a slow transaction that commits late
+# can never be skipped by a peer that already moved on.
+SPA_SYNC_COLLECT_LAG = float(os.environ.get('SPA_SYNC_COLLECT_LAG', '3' if os.environ.get('DATABASE_URL') else '0'))
+SPA_NODE_NAME = os.environ.get('SPA_NODE_NAME', 'ONLINE' if ON_RAILWAY else 'SHOP')
+if SPA_SYNC_TOKEN and len(SPA_SYNC_TOKEN) < 24:
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured('SPA_SYNC_TOKEN is too short: use at least 24 random characters.')
 
 
 # Application definition
@@ -124,7 +155,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'wash.context.roles',
-                'wash.context.sync_status',
+                'wash.context.sync_badge',
             ],
         },
     },
@@ -136,45 +167,23 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-# Offline-first database selection:
-# - Local Windows/shop installation: SQLite is the operational database.
-# - Railway deployment: DATABASE_URL selects managed PostgreSQL.
-DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
-if os.environ.get('RAILWAY_ENVIRONMENT') and not DATABASE_URL:
-    from django.core.exceptions import ImproperlyConfigured
-    raise ImproperlyConfigured('Railway deployment requires DATABASE_URL from the Railway PostgreSQL service; refusing to fall back to ephemeral SQLite.')
-if DATABASE_URL:
+_database_url = os.environ.get('DATABASE_URL', '').strip()
+if _database_url:        # online server: PostgreSQL provided by Railway
     import dj_database_url
-    DATABASES = {'default': dj_database_url.parse(
-        DATABASE_URL, conn_max_age=600,
-        ssl_require=not any(x in DATABASE_URL for x in ('localhost', '127.0.0.1')),
-    )}
-else:
-    DATABASES = {'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': Path(os.environ.get('SPA_SQLITE_PATH', BASE_DIR / 'db.sqlite3')),
-        'OPTIONS': {'timeout': 30},
-    }}
-
-# Each installation has a stable node ID. Override on Railway with SPA_SYNC_NODE_ID.
-def _load_sync_node_id():
-    configured = os.environ.get('SPA_SYNC_NODE_ID', '').strip()
-    if configured:
-        return configured
-    path = BASE_DIR / '.sync_node_id'
-    if path.exists():
-        return path.read_text().strip()
-    value = str(uuid.uuid4())
-    try:
-        path.write_text(value)
-        path.chmod(0o600)
-    except OSError:
-        pass
-    return value
-
-SPA_SYNC_NODE_ID = _load_sync_node_id()
-SPA_SYNC_REMOTE_URL = os.environ.get('SPA_SYNC_REMOTE_URL', '').strip()
-SPA_SYNC_SHARED_SECRET = os.environ.get('SPA_SYNC_SHARED_SECRET', '').strip()
+    DATABASES = {'default': dj_database_url.parse(_database_url, conn_max_age=60, conn_health_checks=True)}
+else:                    # shop server: one SQLite file (set SPA_DB_PATH to move it)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': os.environ.get('SPA_DB_PATH') or (BASE_DIR / 'db.sqlite3'),
+            'OPTIONS': {
+                'timeout': 20,
+                'transaction_mode': 'IMMEDIATE',          # no "database is locked" surprises with several users + the sync thread
+                'init_command': 'PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;',
+            },
+        }
+    }
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024         # sync batches
 
 
 # Password validation
@@ -234,10 +243,5 @@ MEDIA_ROOT = BASE_DIR / 'media'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 WHITENOISE_MIMETYPES = {'.webmanifest': 'application/manifest+json'}
 WHITENOISE_USE_FINDERS = True   # serve /static/ without needing collectstatic, even with DEBUG off
-STORAGES = {
-    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
-    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
-}
 MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-WHITENOISE_MANIFEST_STRICT = False

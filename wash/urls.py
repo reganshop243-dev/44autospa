@@ -1,12 +1,10 @@
 from django.urls import path
-from . import views
+from . import views, views_sync
 
 from .pwa_views import service_worker
-from .sync_api import exchange
 
 urlpatterns = [
     path('sw.js', service_worker, name='service_worker'),
-    path('sync/exchange/', exchange, name='sync_exchange'),
     path('', views.dashboard, name='dashboard'),
     path('cashier/', views.cashier, name='cashier'),
     path('vehicles/', views.vehicles, name='vehicles'),
@@ -39,4 +37,9 @@ urlpatterns = [
     path('commissions/pay/<int:employee_id>/', views.commission_pay, name='commission_pay'),
     path('commissions/receipt/<int:pk>/', views.commission_receipt, name='commission_receipt'),
     path('audit/', views.audit_logs, name='audit_logs'),
+    path('health/', views_sync.health, name='health'),
+    path('api/sync/exchange/', views_sync.sync_exchange, name='sync_exchange'),
+    path('sync/', views_sync.sync_status, name='sync_status'),
+    path('sync/now/', views_sync.sync_now, name='sync_now'),
+    path('sync/review/', views_sync.sync_review, name='sync_review'),
 ]

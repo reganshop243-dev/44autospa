@@ -1,23 +1,232 @@
 {% load static %}
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#e71925">{% block manifest %}<link rel="manifest" href="{% static 'wash/manifest.webmanifest' %}">{% endblock %}<link rel="apple-touch-icon" href="{% static 'wash/icons/icon-192.png' %}">
-<title>{% block title %}44 Auto Spa{% endblock %}</title>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#111318">
+  <meta name="description" content="44 Auto Spa operations, vehicle wash tickets, payments and reports.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="44 Auto Spa">
+  {% block manifest %}<link rel="manifest" href="{% static 'wash/manifest.webmanifest' %}">{% endblock %}
+  <link rel="apple-touch-icon" href="{% static 'wash/icons/icon-192.png' %}">
+  <title>{% block title %}44 Auto Spa{% endblock %}</title>
 <style>
-:root{--bg:#f2f2f2;--panel:#fff;--ink:#171717;--muted:#666;--line:#dedede;--brand:#090909;--blue:#e71925;--green:#16834a;--orange:#c47a10;--red:#e71925}
-*{box-sizing:border-box}body{margin:0;font-family:Inter,Arial,sans-serif;background:var(--bg);color:var(--ink)}
-.nav{background:linear-gradient(110deg,#050505,#202020);border-bottom:3px solid #e71925;color:#fff;padding:13px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:10}.nav a{color:#fff;text-decoration:none;padding:8px 10px;border-radius:7px}.nav a:hover{background:#ffffff18}.brand{font-weight:900;font-size:18px;margin-right:auto}.wrap{max-width:1280px;margin:24px auto;padding:0 16px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}.card{background:var(--panel);border-radius:14px;padding:18px;box-shadow:0 2px 12px #0000000c;border:1px solid #eef0f3}.num{font-size:27px;font-weight:900;margin-top:5px}.muted{color:var(--muted)}
-.btn{display:inline-block;background:#e71925;color:#fff!important;padding:9px 13px;border-radius:8px;text-decoration:none;border:0;cursor:pointer;font-weight:700}.btn.alt{background:var(--blue)}.btn.ok{background:var(--green)}.btn.warn{background:var(--orange)}.btn.danger{background:var(--red)}.btn.light{background:#e8eef7;color:#172033!important}
-table{width:100%;border-collapse:collapse;background:#fff} .tablewrap{overflow:auto;border-radius:10px}th,td{padding:11px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{font-size:12px;text-transform:uppercase;color:var(--muted);background:#f8fafc}
-input,select,textarea{width:100%;padding:11px;box-sizing:border-box;margin:5px 0 12px;border:1px solid #cfd6df;border-radius:8px;background:#fff}label{font-weight:700}.alert{padding:12px;background:#dcfce7;border:1px solid #bbf7d0;border-radius:9px;margin-bottom:14px}.alert.error{background:#fee2e2;border-color:#fecaca}.status{font-weight:800}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.actions{display:flex;gap:8px;flex-wrap:wrap}.toolbar{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:16px}.toolbar>div{min-width:150px;flex:1}.pill{display:inline-block;padding:4px 8px;border-radius:999px;font-size:12px;font-weight:800;background:#e2e8f0}.waiting{background:#fef3c7}.washing{background:#dbeafe}.completed{background:#dcfce7}.paid{background:#d1fae5}.released{background:#e2e8f0}.cancelled{background:#fee2e2}
-@media(max-width:800px){.grid2,.grid3{grid-template-columns:1fr}.nav .brand{width:100%}.wrap{margin-top:16px}}
-@media print{.nav,.no-print{display:none!important}body{background:#fff}.wrap{margin:0;padding:0}.card{box-shadow:none;border:0}}
-</style></head>
-<body>{% block nav %}{% if user.is_authenticated %}<div class="nav"><a class="brand" href="{% url 'dashboard' %}"><img src="{% static 'wash/icons/icon-192.png' %}" style="width:34px;height:34px;object-fit:cover;vertical-align:middle;border-radius:7px;margin-right:8px">44 AUTO SPA</a><a href="{% url 'cashier' %}">Cashier</a><a href="{% url 'queue' %}">Wash Queue</a><a href="{% url 'vehicles' %}">Vehicles</a><a href="{% url 'visit_create' %}">+ New Wash</a><a href="{% url 'reports' %}">Reports</a>{% if cloud_sync_configured %}<span style="font-size:12px;padding:6px 9px;border-radius:999px;background:{% if cloud_sync_ok %}#14532d{% else %}#78350f{% endif %};color:#fff">{{ cloud_sync_label }}</span>{% endif %}<a href="{% url 'completed_released' %}">Completed / Released</a>{% if is_manager %}<a href="{% url 'commissions' %}">Commissions</a><a href="{% url 'services' %}">Services</a><a href="{% url 'expenses' %}">Expenses</a><a href="{% url 'employees' %}">Workers</a><a href="{% url 'audit_logs' %}">Audit</a><a href="/admin/">Admin</a>{% endif %}<form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button class="btn light" type="submit">Logout</button></form></div>{% endif %}{% endblock %}
-<div class="wrap">{% for message in messages %}<div class="alert {% if message.tags == 'error' %}error{% endif %}">{{message}}</div>{% endfor %}{% block content %}{% endblock %}</div><div id="install-banner" style="display:none;position:fixed;bottom:14px;left:14px;right:14px;z-index:99;background:#111;color:#fff;border:1px solid #e71925;border-radius:14px;padding:14px;box-shadow:0 8px 30px #0005"><b>Install 44 Auto Spa</b><p style="margin:6px 0 10px;color:#ddd">Add the app to your home screen for quick access.</p><button class="btn" id="install-app">Install App</button> <button class="btn light" id="dismiss-install">Later</button></div>
+:root{
+ --bg:#f4f5f7;--surface:#fff;--surface-2:#f8f9fb;--ink:#17191f;--muted:#737985;
+ --line:#e7e9ee;--brand:#e51d2a;--brand-dark:#b91520;--dark:#111318;--green:#13834b;
+ --amber:#a96508;--red:#c92732;--shadow:0 12px 34px rgba(22,26,34,.07);
+ --radius:18px;--safe-bottom:env(safe-area-inset-bottom,0px)
+}
+*{box-sizing:border-box}
+html{min-height:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;font-size:15px;line-height:1.45;padding-bottom:calc(82px + var(--safe-bottom))}
+a{color:var(--brand);text-decoration:none}
+a:hover{text-decoration:underline}
+button,input,select,textarea{font:inherit}
+.topbar{position:sticky;top:0;z-index:50;background:rgba(17,19,24,.97);backdrop-filter:blur(16px);color:#fff;border-bottom:3px solid var(--brand);box-shadow:0 8px 25px rgba(0,0,0,.13)}
+.topbar-inner{max-width:1440px;margin:auto;min-height:72px;padding:10px 22px;display:flex;align-items:center;gap:18px}
+.brand{display:flex;align-items:center;gap:11px;color:#fff!important;font-size:17px;font-weight:950;letter-spacing:.045em;white-space:nowrap;margin-right:auto}
+.brand img{width:42px;height:42px;object-fit:cover;border-radius:13px;background:#fff;box-shadow:0 3px 14px #0004}
+.brand small{display:block;color:#aeb3bd;font-size:10px;font-weight:650;letter-spacing:.13em;margin-top:-2px}
+.nav-links{display:flex;align-items:center;gap:3px;overflow-x:auto;scrollbar-width:none}
+.nav-links::-webkit-scrollbar{display:none}
+.nav-links a{color:#e8e9ed;padding:9px 11px;border-radius:10px;font-size:13px;font-weight:700;white-space:nowrap}
+.nav-links a:hover,.nav-links a.active{background:#ffffff16;color:#fff;text-decoration:none}
+.nav-actions{display:flex;align-items:center;gap:9px}
+.sync-chip{font-size:11px;font-weight:800;color:#fff;padding:7px 10px;border-radius:999px;background:#343943;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.sync-chip.ok{background:#126b40}.sync-chip.off{background:#8a4b08}.sync-chip.wait{background:#4a4e58}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:var(--brand);color:#fff!important;padding:11px 15px;border-radius:11px;text-decoration:none;border:0;cursor:pointer;font-weight:800;box-shadow:0 5px 14px rgba(229,29,42,.16);transition:transform .15s,background .15s}
+.btn:hover{background:var(--brand-dark);text-decoration:none;transform:translateY(-1px)}
+.btn.alt{background:#20242d;box-shadow:none}.btn.ok{background:var(--green);box-shadow:none}.btn.warn{background:#a96508;box-shadow:none}.btn.danger{background:#b91c2c;box-shadow:none}.btn.light{background:#eef0f4;color:#252934!important;box-shadow:none}
+.btn.small{padding:8px 11px;font-size:12px;border-radius:9px}
+.wrap{max-width:1440px;margin:28px auto 48px;padding:0 22px}
+.page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:22px}
+.page-heading h1{font-size:clamp(24px,3vw,34px);line-height:1.1;letter-spacing:-.04em;margin:0;font-weight:950}
+.page-heading p{margin:7px 0 0;color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:15px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:19px;box-shadow:var(--shadow);min-width:0}
+.card h2,.card h3{margin:0 0 12px;letter-spacing:-.02em}
+.num{font-size:clamp(24px,3vw,31px);font-weight:950;letter-spacing:-.04em;margin-top:7px;font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}.eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:850}
+.metric-card{position:relative;overflow:hidden}.metric-card:after{content:"";position:absolute;width:88px;height:88px;border-radius:50%;right:-35px;top:-38px;background:rgba(229,29,42,.055)}
+.metric-card.primary{background:linear-gradient(135deg,#181b22,#292d37);color:#fff;border:0}
+.metric-card.primary .eyebrow,.metric-card.primary .muted{color:#c3c7d0}
+.metric-card.primary:after{background:rgba(229,29,42,.22);width:150px;height:150px;right:-50px;top:-60px}
+.metric-card.primary .num{font-size:clamp(28px,4vw,38px)}
+.section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:27px 0 13px}
+.section-title h2{font-size:19px;margin:0;letter-spacing:-.03em}
+.quick-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.quick-action{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:15px;padding:15px;color:var(--ink);font-weight:850;box-shadow:0 5px 18px rgba(22,26,34,.035)}
+.quick-action:hover{border-color:#f1a0a5;text-decoration:none;transform:translateY(-1px)}
+.quick-icon{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:#fff0f1;color:var(--brand);font-size:20px;flex:none}
+.toolbar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:16px}
+.toolbar>div{min-width:150px;flex:1}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tablewrap{overflow:auto;border-radius:13px;border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;background:#fff;min-width:650px}
+th,td{padding:13px 14px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:10px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted);background:#f8f9fb;font-weight:900}
+tbody tr:hover{background:#fcfcfd}
+input,select,textarea{width:100%;padding:12px 13px;box-sizing:border-box;margin:5px 0 13px;border:1px solid #d9dde5;border-radius:11px;background:#fff;min-height:44px;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(229,29,42,.12);border-color:#e77c83}
+label{font-weight:800;font-size:13px}
+.alert{padding:14px 16px;background:#eaf8f0;border:1px solid #ccebd8;border-radius:14px;margin:0 0 16px}
+.alert.error{background:#fff0f0;border-color:#f4c9cc;color:#8e1b25}
+.alert.warning{background:#fff7e8;border-color:#f0d5a7;color:#754608}
+.status{font-weight:850}
+.pill{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;font-size:11px;font-weight:850;background:#eceff3}
+.waiting{background:#fff2d7;color:#86520b}.washing{background:#e8f1ff;color:#1b559e}.completed{background:#e5f7ec;color:#126b40}.paid{background:#dcf5e6;color:#126b40}.released{background:#e9edf2;color:#414956}.cancelled{background:#ffeaeb;color:#a51e29}
+.mobile-dock{display:none}
+.mobile-more{display:none}
+#install-banner{display:none;position:fixed;bottom:calc(90px + var(--safe-bottom));left:14px;right:14px;z-index:90;background:#171a21;color:#fff;border:1px solid #454a55;border-radius:17px;padding:16px;box-shadow:0 16px 44px #0004}
+#install-banner p{margin:5px 0 12px;color:#c4c8d0;font-size:13px}
+#network-state{font-size:11px;font-weight:800;color:#d4d7de}
+#network-state:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#27bf72;margin-right:6px}
+#network-state.offline:before{background:#f2a33b}
+.recent-mobile{display:none}
+@media(max-width:1100px){
+ .topbar-inner{gap:10px;padding:9px 15px}.nav-links a{padding:8px;font-size:12px}
+ .nav-links .low-priority{display:none}
+}
+@media(max-width:760px){
+ body{font-size:14px;padding-bottom:calc(78px + var(--safe-bottom))}
+ .topbar-inner{min-height:62px;padding:8px 14px;gap:8px}
+ .brand{font-size:15px;gap:8px}.brand img{width:38px;height:38px;border-radius:11px}
+ .brand small{font-size:9px}
+ .nav-links{display:none}
+ .nav-actions{gap:7px}.sync-chip{font-size:10px;padding:6px 8px;max-width:118px}
+ .desktop-logout{display:none}
+ .mobile-more{display:block;position:relative}
+ .mobile-more summary{list-style:none;cursor:pointer;border:1px solid #ffffff2c;border-radius:10px;padding:8px 10px;font-size:12px;font-weight:800}
+ .mobile-more summary::-webkit-details-marker{display:none}
+ .mobile-more[open] .more-panel{display:grid}
+ .more-panel{display:none;position:absolute;right:0;top:44px;width:min(250px,82vw);padding:8px;background:#20242d;border:1px solid #454a55;border-radius:14px;box-shadow:0 15px 35px #0005;z-index:100}
+ .more-panel a{padding:11px;color:#fff;border-radius:9px;font-weight:700;font-size:13px}
+ .more-panel a:hover{background:#ffffff15;text-decoration:none}
+ .wrap{margin:20px auto 28px;padding:0 13px}
+ .page-heading{align-items:flex-start;margin-bottom:17px}
+ .page-heading h1{font-size:26px}
+ .page-heading .btn{padding:10px 12px;font-size:12px}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .card{padding:15px;border-radius:15px}
+ .num{font-size:23px}
+ .metric-card.primary{grid-column:1/-1}
+ .metric-card.primary .num{font-size:31px}
+ .quick-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .quick-action{padding:11px;gap:9px;border-radius:13px;font-size:12px}
+ .quick-icon{width:36px;height:36px;border-radius:11px;font-size:17px}
+ .grid2,.grid3{grid-template-columns:1fr}
+ .toolbar{align-items:stretch}
+ .toolbar>div{min-width:0}
+ .tablewrap{display:none}
+ .recent-mobile{display:grid;gap:9px}
+ .recent-item{display:grid;grid-template-columns:1fr auto;gap:5px 10px;padding:13px;border:1px solid var(--line);border-radius:13px;background:#fff}
+ .recent-item .plate{font-size:15px;font-weight:900}
+ .recent-item .service{grid-column:1/-1;color:var(--muted);font-size:12px}
+ .recent-item .amount{font-weight:900;font-variant-numeric:tabular-nums}
+ .mobile-dock{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:80;padding:8px 7px calc(8px + var(--safe-bottom));background:rgba(255,255,255,.97);backdrop-filter:blur(18px);border-top:1px solid #e5e7eb;box-shadow:0 -8px 25px rgba(22,26,34,.08)}
+ .mobile-dock a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#747985;font-size:10px;font-weight:800;padding:5px 2px;border-radius:10px}
+ .mobile-dock a span:first-child{font-size:19px;line-height:1.15}
+ .mobile-dock a.active{color:var(--brand);background:#fff0f1}
+ #install-banner{bottom:calc(84px + var(--safe-bottom));left:10px;right:10px}
+}
+@media(max-width:380px){.sync-chip{max-width:88px}.page-heading .btn{font-size:11px;padding:9px}.card{padding:12px}}
+@media print{body{background:#fff;padding:0}.topbar,.mobile-dock,.no-print,#install-banner{display:none!important}.wrap{margin:0;padding:0}.card{box-shadow:none;border:0}}
+</style>
+</head>
+<body>
+{% block nav %}
+{% if user.is_authenticated %}
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="{% url 'dashboard' %}">
+      <img src="{% static 'wash/icons/icon-192.png' %}" alt="44 Auto Spa">
+      <span>44 AUTO SPA<small>WASH • DETAIL • CARE</small></span>
+    </a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="{% url 'dashboard' %}">Dashboard</a>
+      <a href="{% url 'cashier' %}">Cashier</a>
+      <a href="{% url 'queue' %}">Wash Queue</a>
+      <a href="{% url 'vehicles' %}">Vehicles</a>
+      <a href="{% url 'visit_create' %}">New Wash</a>
+      <a href="{% url 'reports' %}">Reports</a>
+      <a href="{% url 'completed_released' %}" class="low-priority">Completed / Released</a>
+      {% if is_manager %}
+        <a href="{% url 'commissions' %}" class="low-priority">Commissions</a>
+        <a href="{% url 'services' %}" class="low-priority">Services</a>
+        <a href="{% url 'expenses' %}" class="low-priority">Expenses</a>
+        <a href="{% url 'employees' %}" class="low-priority">Workers</a>
+        <a href="{% url 'audit_logs' %}" class="low-priority">Audit</a>
+        {% if sync_enabled or node_name == 'ONLINE' %}<a href="{% url 'sync_status' %}" class="low-priority">Sync</a><a href="{% url 'sync_status' %}" class="low-priority">Conflicts</a>{% endif %}
+        {% if show_admin %}<a href="{{ admin_url }}" class="low-priority">Admin</a>{% endif %}
+      {% endif %}
+    </nav>
+    <div class="nav-actions">
+      <span id="network-state">Online</span>
+      {% if sync_text %}<span class="sync-chip {% if sync_state == 'ok' %}ok{% elif sync_state == 'off' %}off{% else %}wait{% endif %}" title="{{ sync_text|default:node_name }}">{{ node_name }} · {{ sync_text }}</span>{% endif %}
+      <details class="mobile-more">
+        <summary>More</summary>
+        <div class="more-panel">
+          <a href="{% url 'completed_released' %}">Completed / Released</a>
+          {% if is_manager %}
+            <a href="{% url 'commissions' %}">Commissions</a>
+            <a href="{% url 'services' %}">Services & Prices</a>
+            <a href="{% url 'expenses' %}">Expenses</a>
+            <a href="{% url 'employees' %}">Workers</a>
+            <a href="{% url 'audit_logs' %}">Audit Trail</a>
+            {% if sync_enabled or node_name == 'ONLINE' %}<a href="{% url 'sync_status' %}">Synchronization</a><a href="{% url 'sync_status' %}">Sync conflicts</a>{% endif %}
+            {% if show_admin %}<a href="{{ admin_url }}">Administration</a>{% endif %}
+          {% endif %}
+          <form method="post" action="{% url 'logout' %}" style="margin:6px 0 0">{% csrf_token %}<button class="btn light" style="width:100%">Logout</button></form>
+        </div>
+      </details>
+      <form method="post" action="{% url 'logout' %}" class="desktop-logout" style="margin:0">{% csrf_token %}<button class="btn light small" type="submit">Logout</button></form>
+    </div>
+  </div>
+</header>
+{% endif %}
+{% endblock %}
+<main class="wrap">
+  {% for message in messages %}<div class="alert {% if message.tags == 'error' %}error{% endif %}">{{ message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+{% if user.is_authenticated %}
+<nav class="mobile-dock" aria-label="Quick navigation">
+  <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"><span>⌂</span><span>Home</span></a>
+  <a href="{% url 'cashier' %}" class="{% if request.resolver_match.url_name == 'cashier' %}active{% endif %}"><span>▤</span><span>Cashier</span></a>
+  <a href="{% url 'queue' %}" class="{% if request.resolver_match.url_name == 'queue' %}active{% endif %}"><span>🚿</span><span>Queue</span></a>
+  <a href="{% url 'visit_create' %}" class="{% if request.resolver_match.url_name == 'visit_create' %}active{% endif %}"><span>＋</span><span>New Wash</span></a>
+  <a href="{% url 'reports' %}" class="{% if request.resolver_match.url_name == 'reports' %}active{% endif %}"><span>▥</span><span>Reports</span></a>
+</nav>
+{% endif %}
+<div id="install-banner" role="dialog" aria-live="polite">
+  <b>Install 44 Auto Spa</b>
+  <p id="install-copy">Add the app to your home screen for quick, app-like access.</p>
+  <button class="btn" id="install-app" type="button">Install App</button>
+  <button class="btn light" id="dismiss-install" type="button">Later</button>
+</div>
 <script>
-if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
-let installPrompt;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;const b=document.getElementById('install-banner');if(b)b.style.display='block';});
-document.getElementById('install-app')?.addEventListener('click',async()=>{if(!installPrompt)return;installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;document.getElementById('install-banner').style.display='none';});
-document.getElementById('dismiss-install')?.addEventListener('click',()=>document.getElementById('install-banner').style.display='none');
-</script></body></html>
+(function(){
+  const state=document.getElementById('network-state');
+  function net(){if(!state)return;state.textContent=navigator.onLine?'Online':'Offline';state.classList.toggle('offline',!navigator.onLine);}
+  window.addEventListener('online',net);window.addEventListener('offline',net);net();
+  if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>{}));}
+  let promptEvent=null;
+  const banner=document.getElementById('install-banner');
+  const copy=document.getElementById('install-copy');
+  const install=document.getElementById('install-app');
+  const dismiss=document.getElementById('dismiss-install');
+  const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)&&!window.MSStream;
+  const isStandalone=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone;
+  window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptEvent=e;if(banner&&!isStandalone)banner.style.display='block';});
+  if(isIOS&&!isStandalone&&banner){copy.textContent='On iPhone: tap Share in Safari, then choose “Add to Home Screen”.';install.style.display='none';banner.style.display='block';}
+  install?.addEventListener('click',async()=>{if(!promptEvent)return;promptEvent.prompt();await promptEvent.userChoice;promptEvent=null;banner.style.display='none';});
+  dismiss?.addEventListener('click',()=>{banner.style.display='none';});
+  document.querySelectorAll('.mobile-more a').forEach(a=>a.addEventListener('click',()=>{const d=a.closest('details');if(d)d.open=false;}));
+})();
+</script>
+</body>
+</html>

@@ -1,8 +1,116 @@
-{% extends 'wash/base.html' %}{% block content %}
-<div class="toolbar"><div><h1 style="margin:0">Operations Dashboard</h1><span class="muted">Today — {{ request.user.username }}</span></div><div style="text-align:right"><a class="btn alt" href="{% url 'visit_create' %}">+ New Wash</a></div></div>
+{% extends 'wash/base.html' %}
+{% block title %}Dashboard | 44 Auto Spa{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <div>
+    <div class="eyebrow">Business overview</div>
+    <h1>Good day, {{ request.user.first_name|default:request.user.username }}</h1>
+    <p>Here is what is happening at 44 Auto Spa today.</p>
+  </div>
+  <a class="btn" href="{% url 'visit_create' %}">＋ New wash ticket</a>
+</section>
+
+{% if sync_conflict_count %}
+  <div class="alert warning" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div><strong>⚠ {{ sync_conflict_count }} unresolved sync conflicts</strong><br>
+      <span style="font-size:13px">Some records may not have reached the online database. Review these before relying on cloud totals.</span>
+    </div>
+    {% if is_manager %}<a class="btn warn small" href="{% url 'sync_status' %}">Review conflicts</a>{% endif %}
+  </div>
+{% endif %}
+
 <div class="cards">
-<div class="card">Vehicles / Visits<div class="num">{{today_visits}}</div></div><div class="card">Waiting<div class="num">{{waiting}}</div></div><div class="card">Washing<div class="num">{{washing}}</div></div><div class="card">Completed<div class="num">{{completed}}</div></div><div class="card">Paid<div class="num">{{paid}}</div></div><div class="card">Released<div class="num">{{released}}</div></div><div class="card">Unpaid<div class="num">{{unpaid}}</div></div><div class="card">Collected<div class="num">UGX {{revenue|floatformat:0}}</div></div>
-</div><br>
-<div class="grid3"><div class="card"><b>Expenses today</b><div class="num">UGX {{expenses|floatformat:0}}</div></div><div class="card"><b>Net today</b> <span class="muted">(after expenses &amp; commission paid)</span><div class="num">UGX {{net|floatformat:0}}</div></div><div class="card"><b>Commission paid out today</b><div class="num">UGX {{comm_paid_today|floatformat:0}}</div><span class="muted">Earned today: UGX {{comm_earned_today|floatformat:0}}</span></div><div class="card"><b>Commission owed to workers</b><div class="num">UGX {{comm_owed|floatformat:0}}</div>{% if is_manager %}<a href="{% url 'commissions' %}">Pay workers →</a>{% endif %}</div><div class="card"><b>Camera detections</b><div class="num">{{detections}}</div><span class="muted">Unmatched: {{unmatched}}</span></div></div><br>
-<div class="card"><div class="toolbar"><div><h2 style="margin:0">Recent Washes</h2></div><div style="text-align:right"><a class="btn light" href="{% url 'cashier' %}">Open Cashier</a></div></div><div class="tablewrap"><table><tr><th>Ticket</th><th>Plate</th><th>Service</th><th>Total</th><th>Status</th><th>Time</th></tr>{% for v in recent %}<tr><td><a href="{% url 'visit_detail' v.id %}">{{v.ticket_number}}</a></td><td><b>{{v.vehicle.plate_number}}</b></td><td>{{v.service_names}}</td><td>UGX {{v.total|floatformat:0}}</td><td><span class="pill {{v.status|lower}}">{{v.get_status_display}}</span></td><td>{{v.created_at|date:'H:i'}}</td></tr>{% empty %}<tr><td colspan="6">No washes today.</td></tr>{% endfor %}</table></div></div>
+  <article class="card metric-card primary">
+    <div class="eyebrow">Money collected today</div>
+    <div class="num">UGX {{ revenue|floatformat:0 }}</div>
+    <div class="muted" style="font-size:12px;margin-top:5px">Payments recorded today</div>
+  </article>
+  <article class="card metric-card">
+    <div class="eyebrow">Vehicles today</div>
+    <div class="num">{{ today_visits }}</div>
+    <div class="muted" style="font-size:12px;margin-top:5px">Registered wash tickets</div>
+  </article>
+  <article class="card metric-card">
+    <div class="eyebrow">Waiting</div>
+    <div class="num">{{ waiting }}</div>
+    <div class="muted" style="font-size:12px;margin-top:5px">Vehicles in the queue</div>
+  </article>
+  <article class="card metric-card">
+    <div class="eyebrow">Washing</div>
+    <div class="num">{{ washing }}</div>
+    <div class="muted" style="font-size:12px;margin-top:5px">Currently being serviced</div>
+  </article>
+  <article class="card metric-card">
+    <div class="eyebrow">Completed</div>
+    <div class="num">{{ completed }}</div>
+    <div class="muted" style="font-size:12px;margin-top:5px">Ready for payment / release</div>
+  </article>
+  <article class="card metric-card">
+    <div class="eyebrow">Released</div>
+    <div class="num">{{ released }}</div>
+    <div class="muted" style="font-size:12px;margin-top:5px">Vehicles handed back</div>
+  </article>
+  <article class="card metric-card">
+    <div class="eyebrow">Unpaid tickets</div>
+    <div class="num">{{ unpaid }}</div>
+    <div class="muted" style="font-size:12px;margin-top:5px">Still awaiting payment</div>
+  </article>
+  <article class="card metric-card">
+    <div class="eyebrow">Net today</div>
+    <div class="num">UGX {{ net|floatformat:0 }}</div>
+    <div class="muted" style="font-size:12px;margin-top:5px">Collected less expenses and commission paid</div>
+  </article>
+</div>
+
+<div class="section-title"><h2>Quick actions</h2><span class="muted" style="font-size:12px">Common tasks</span></div>
+<div class="quick-actions">
+  <a class="quick-action" href="{% url 'cashier' %}"><span class="quick-icon">▤</span><span>Open cashier</span></a>
+  <a class="quick-action" href="{% url 'queue' %}"><span class="quick-icon">🚿</span><span>Wash queue</span></a>
+  <a class="quick-action" href="{% url 'vehicles' %}"><span class="quick-icon">🚘</span><span>Find vehicle</span></a>
+  <a class="quick-action" href="{% url 'reports' %}"><span class="quick-icon">▥</span><span>View reports</span></a>
+  {% if is_manager and sync_enabled or node_name == 'ONLINE' %}<a class="quick-action" href="{% url 'sync_status' %}"><span class="quick-icon">↻</span><span>Sync & conflicts</span></a>{% endif %}
+</div>
+
+<div class="section-title"><h2>Finance snapshot</h2>{% if is_manager %}<a href="{% url 'commissions' %}" style="font-size:13px;font-weight:800">Manage commissions →</a>{% endif %}</div>
+<div class="cards">
+  <article class="card"><div class="eyebrow">Expenses today</div><div class="num">UGX {{ expenses|floatformat:0 }}</div></article>
+  <article class="card"><div class="eyebrow">Commission paid today</div><div class="num">UGX {{ comm_paid_today|floatformat:0 }}</div></article>
+  <article class="card"><div class="eyebrow">Commission earned today</div><div class="num">UGX {{ comm_earned_today|floatformat:0 }}</div></article>
+  <article class="card"><div class="eyebrow">Commission still owed</div><div class="num">UGX {{ comm_owed|floatformat:0 }}</div></article>
+</div>
+
+<div class="section-title"><h2>Recent washes</h2><a href="{% url 'queue' %}" style="font-size:13px;font-weight:800">Open full queue →</a></div>
+<section class="card">
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Ticket</th><th>Registration</th><th>Services</th><th>Total</th><th>Status</th><th>Time</th></tr></thead>
+      <tbody>
+      {% for v in recent %}
+        <tr>
+          <td><a href="{% url 'visit_detail' v.id %}"><strong>{{ v.ticket_number }}</strong></a></td>
+          <td><strong>{{ v.vehicle.plate_number }}</strong></td>
+          <td>{{ v.service_names }}</td>
+          <td><strong>UGX {{ v.total|floatformat:0 }}</strong></td>
+          <td><span class="pill {{ v.status|lower }}">{{ v.get_status_display }}</span></td>
+          <td>{{ v.created_at|date:'H:i' }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" style="text-align:center;padding:28px;color:#737985">No wash tickets recorded today.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="recent-mobile">
+    {% for v in recent %}
+      <a class="recent-item" href="{% url 'visit_detail' v.id %}" style="color:inherit">
+        <span class="plate">{{ v.vehicle.plate_number }}</span>
+        <span class="amount">UGX {{ v.total|floatformat:0 }}</span>
+        <span class="service">{{ v.ticket_number }} · {{ v.service_names }} · {{ v.created_at|date:'H:i' }}</span>
+        <span><span class="pill {{ v.status|lower }}">{{ v.get_status_display }}</span></span>
+      </a>
+    {% empty %}
+      <div class="muted" style="padding:12px;text-align:center">No wash tickets recorded today.</div>
+    {% endfor %}
+  </div>
+</section>
 {% endblock %}

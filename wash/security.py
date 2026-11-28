@@ -11,6 +11,11 @@ MAX_FAILS_PER_IP = 20          # any usernames from the same device
 
 def client_ip(request):
     """Address of the device. Behind our own reverse proxy (SPA_BEHIND_PROXY=1) it comes from X-Forwarded-For."""
+    header = getattr(settings, 'SPA_CLIENT_IP_HEADER', '')
+    if header and getattr(settings, 'SPA_BEHIND_PROXY', False):
+        value = request.META.get('HTTP_' + header.upper().replace('-', '_'), '')
+        if value:
+            return value.split(',')[0].strip()[:45]
     if getattr(settings, 'SPA_BEHIND_PROXY', False):
         xff = request.META.get('HTTP_X_FORWARDED_FOR', '')
         if xff:

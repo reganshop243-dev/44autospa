@@ -8,13 +8,13 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from .models import SyncEvent, SyncConflict
-from .sync import apply_event, event_dict
+from .sync.events import apply_event, event_dict
 
 @csrf_exempt
 @require_POST
 def exchange(request):
     """Authenticated machine-to-machine sync endpoint. HTTPS is required in production."""
-    secret = getattr(settings, 'SPA_SYNC_SHARED_SECRET', '')
+    secret = getattr(settings, 'SPA_SYNC_TOKEN', '')
     supplied = request.headers.get('X-Sync-Token', '')
     if not request.is_secure() and not settings.DEBUG:
         return HttpResponseForbidden('Cloud synchronization requires HTTPS.')
@@ -55,7 +55,7 @@ def exchange(request):
         outgoing = [event_dict(x) for x in page if x.source_node != body.get('node_id', '')]
         next_cursor = page[-1].pk if page else since_id
         return JsonResponse({
-            'ok': True, 'node_id': getattr(settings, 'SPA_SYNC_NODE_ID', 'cloud'),
+            'ok': True, 'node_id': getattr(settings, 'SPA_NODE_NAME', 'cloud'),
             'server_time': timezone.now().isoformat(), 'applied': applied,
             'acknowledged': acknowledged, 'events': outgoing, 'errors': errors,
             'next_cursor': next_cursor, 'has_more': has_more,

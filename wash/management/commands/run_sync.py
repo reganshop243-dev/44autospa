@@ -8,7 +8,7 @@ from django.db import close_old_connections
 from django.utils import timezone
 
 from wash.models import SyncEvent, SyncPeerState, SyncConflict
-from wash.sync import apply_event, event_dict
+from wash.sync.events import apply_event, event_dict
 
 class Command(BaseCommand):
     help = 'Continuously synchronize this database with the configured Railway/peer database.'
@@ -19,10 +19,10 @@ class Command(BaseCommand):
         parser.add_argument('--batch-size', type=int, default=100)
 
     def handle(self, *args, **opts):
-        url = getattr(settings, 'SPA_SYNC_REMOTE_URL', '')
-        secret = getattr(settings, 'SPA_SYNC_SHARED_SECRET', '')
+        url = getattr(settings, 'SPA_SYNC_PEER_URL', '')
+        secret = getattr(settings, 'SPA_SYNC_TOKEN', '')
         if not url or not secret:
-            raise CommandError('Set SPA_SYNC_REMOTE_URL and SPA_SYNC_SHARED_SECRET before running sync.')
+            raise CommandError('Set SPA_SYNC_PEER_URL and SPA_SYNC_TOKEN before running sync.')
         if not url.startswith('https://') and 'localhost' not in url and '127.0.0.1' not in url:
             raise CommandError('The remote sync URL must use HTTPS outside localhost.')
         peer, _ = SyncPeerState.objects.get_or_create(peer_url=url)
@@ -45,7 +45,7 @@ class Command(BaseCommand):
     def sync_once(self, url, secret, peer, batch_size):
         outgoing_rows = list(SyncEvent.objects.filter(acknowledged_at__isnull=True).order_by('pk')[:batch_size])
         payload = {
-            'node_id': getattr(settings, 'SPA_SYNC_NODE_ID', 'local'),
+            'node_id': getattr(settings, 'SPA_NODE_NAME', 'LOCAL'),
             'since_id': peer.last_pulled_id,
             'events': [event_dict(row) for row in outgoing_rows],
         }

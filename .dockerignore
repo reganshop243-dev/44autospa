@@ -1,0 +1,14 @@
+.venv
+venv
+__pycache__
+*.pyc
+db.sqlite3
+db.sqlite3-*
+.secret_key
+logs
+backups
+media
+staticfiles
+.git
+*.bat
+*.ps1

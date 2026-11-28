@@ -15,7 +15,9 @@ class Command(BaseCommand):
         if connection.vendor == 'sqlite':
             source=Path(settings.DATABASES['default']['NAME'])
             if not source.exists(): self.stderr.write(self.style.ERROR('Database file not found yet. Run migrate first.')); return
-            target=dest/f'44_auto_spa_{stamp}.sqlite3'; shutil.copy2(source,target)
+            target=dest/f'44_auto_spa_{stamp}.sqlite3'
+            import sqlite3        # SQLite's own backup API gives a complete, consistent copy even while the system is running
+            src=sqlite3.connect(str(source)); dst=sqlite3.connect(str(target)); src.backup(dst); dst.close(); src.close()
         else:
             self.stderr.write(self.style.ERROR('This backup command currently supports SQLite only.')); return
         self.stdout.write(self.style.SUCCESS(f'Backup created: {target}'))

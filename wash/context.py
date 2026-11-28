@@ -1,31 +1,43 @@
 from .security import manager_required
-from django.utils import timezone
 
 
 def roles(request):
     user = getattr(request, 'user', None)
-    return {'is_manager': bool(user and user.is_authenticated and manager_required(user))}
-
-
-def sync_status(request):
-    """Small global indicator so staff can see whether the local cloud link is alive."""
     from django.conf import settings
-    if not getattr(settings, 'SPA_SYNC_REMOTE_URL', ''):
-        return {'cloud_sync_configured': False, 'cloud_sync_label': 'Cloud sync not configured', 'cloud_sync_ok': False}
-    try:
-        from .models import SyncEvent, SyncPeerState, SyncConflict
-        peer = SyncPeerState.objects.filter(peer_url=settings.SPA_SYNC_REMOTE_URL).first()
+    return {'is_manager': bool(user and user.is_authenticated and manager_required(user)), 'admin_url': '/' + settings.SPA_ADMIN_URL,
+            'show_admin': settings.SPA_ADMIN_FROM_LAN or not settings.ON_RAILWAY}
+
+
+_cache = {'t': 0, 'v': None}
+
+
+def sync_badge(request):
+    """Show the event-sync state without relying on the retired sequence-based tables."""
+    import time
+    from django.conf import settings
+    user = getattr(request, 'user', None)
+    if not (user and user.is_authenticated):
+        return {}
+    peer_url = getattr(settings, 'SPA_SYNC_PEER_URL', '')
+    token = getattr(settings, 'SPA_SYNC_TOKEN', '')
+    enabled = bool(peer_url and token)
+    ctx = {'node_name': settings.SPA_NODE_NAME, 'sync_enabled': enabled}
+    if not enabled:
+        return ctx
+    now = time.time()
+    if now - _cache['t'] > 3 or _cache['v'] is None:
+        from django.utils import timezone
+        from .models import SyncEvent, SyncPeerState
+        peer = SyncPeerState.objects.filter(peer_url=peer_url).first()
         pending = SyncEvent.objects.filter(acknowledged_at__isnull=True).count()
-        conflicts = SyncConflict.objects.filter(resolved_at__isnull=True).count()
-        recent = bool(peer and peer.last_success_at and (timezone.now() - peer.last_success_at).total_seconds() < 45)
-        if conflicts:
-            label, ok = f'Sync conflicts: {conflicts}', False
-        elif recent and not pending:
-            label, ok = 'Cloud synced', True
-        elif recent:
-            label, ok = f'Sync pending: {pending}', False
+        fresh = bool(peer and peer.last_success_at and
+                     (timezone.now() - peer.last_success_at).total_seconds() < 30)
+        if fresh and not pending:
+            value = ('ok', 'Synced')
+        elif peer and peer.last_error:
+            value = ('off', f'Offline - {pending} change(s) waiting to sync' if pending else 'Offline')
         else:
-            label, ok = 'Cloud sync waiting', False
-        return {'cloud_sync_configured': True, 'cloud_sync_label': label, 'cloud_sync_ok': ok}
-    except Exception:
-        return {'cloud_sync_configured': True, 'cloud_sync_label': 'Cloud sync status unavailable', 'cloud_sync_ok': False}
+            value = ('wait', f'Syncing - {pending} waiting' if pending else 'Syncing')
+        _cache.update(t=now, v=value)
+    ctx['sync_state'], ctx['sync_text'] = _cache['v']
+    return ctx
