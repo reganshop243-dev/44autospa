@@ -1,1 +1,5 @@
-web: python manage.py migrate --noinput && python manage.py sync_backfill && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+# Used by the online (Railway) server. The shop server only needs requirements.txt.
+-r requirements.txt
+gunicorn>=22.0
+psycopg[binary]>=3.2
+dj-database-url>=2.2
