@@ -9,5 +9,3 @@ logs/
 backups/
 media/
 staticfiles/
-
-.sync_node_id

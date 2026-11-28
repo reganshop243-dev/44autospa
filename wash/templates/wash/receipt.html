@@ -216,9 +216,23 @@
 
     <p>Thank you for choosing 44 Auto Spa!</p>
 
-    <button class="btn no-print" onclick="window.print()">
-        Print 80mm Receipt
-    </button>
+    <div class="no-print" style="display:grid;gap:9px;margin-top:14px">
+        <button class="btn" type="button" onclick="window.print()" style="min-height:46px">
+            Print Payment Slip
+        </button>
+        {% if visit.status == 'PAID' %}
+        <form method="post" action="{% url 'release_from_receipt' visit.id %}" onsubmit="return confirm('Confirm that payment slip has been printed and you are handing over this vehicle?');">
+            {% csrf_token %}
+            <button class="btn ok" type="submit" style="width:100%;min-height:50px;font-size:16px">
+                ✓ Release Vehicle &amp; Print Release Slip
+            </button>
+        </form>
+        {% elif visit.status == 'RELEASED' %}
+        <a class="btn ok" href="{% url 'release_receipt' visit.id %}" style="min-height:46px;display:flex;align-items:center;justify-content:center">
+            Print Release Slip
+        </a>
+        {% endif %}
+    </div>
 
 </div>
 {% endblock %}

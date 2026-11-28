@@ -1,1 +1,35 @@
-{% extends 'wash/base.html' %}{% block content %}<div class="toolbar"><div><h1 style="margin:0">Live Wash Queue</h1><span class="muted">Physical workflow from waiting to release.</span></div><div><a class="btn alt" href="{% url 'visit_create' %}">+ New Wash</a></div></div><div class="card"><div class="tablewrap"><table><tr><th>Ticket</th><th>Plate</th><th>Service</th><th>Workers</th><th>Created</th><th>Status</th><th>Action</th></tr>{% for v in visits %}<tr><td><b>{{v.ticket_number}}</b></td><td><b>{{v.vehicle.plate_number}}</b></td><td>{{v.service_names}}</td><td>{% for c in v.commissions.all %}{{c.employee.name}}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td><td>{{v.created_at|date:'H:i'}}</td><td><span class="pill {{v.status|lower}}">{{v.get_status_display}}</span></td><td><a class="btn light" href="{% url 'visit_detail' v.id %}">Open</a></td></tr>{% empty %}<tr><td colspan="7">Queue is empty.</td></tr>{% endfor %}</table></div></div>{% endblock %}
+{% extends 'wash/base.html' %}
+{% block title %}Wash Queue — 44 Auto Spa{% endblock %}
+{% block content %}
+<style>
+.queue-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end}
+.queue-filters .field{min-width:0}.queue-filters label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}
+.queue-cards{display:grid;gap:10px}.queue-item{border:1px solid var(--line);border-radius:14px;background:#fff;padding:13px;display:grid;gap:8px}
+.queue-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.queue-plate{font-size:20px;font-weight:900}.queue-meta{font-size:12px;color:var(--muted)}
+.queue-actions{display:flex;gap:8px;flex-wrap:wrap}.queue-actions form{flex:1;min-width:130px}.queue-actions .btn{width:100%;min-height:42px}
+@media(max-width:760px){.queue-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.queue-filters .wide{grid-column:1/-1}.queue-actions{display:grid;grid-template-columns:1fr 1fr}.queue-actions .btn{font-size:12px}}
+</style>
+<div class="toolbar"><div><h1 style="margin:0">Wash Queue</h1><span class="muted">Live workflow · today is selected by default</span></div><a class="btn alt" href="{% url 'visit_create' %}">+ New Wash</a></div>
+<form method="get" class="card queue-filters no-print">
+<div class="field"><label>From date</label><input type="date" name="from" value="{{date_from}}"></div>
+<div class="field"><label>To date</label><input type="date" name="to" value="{{date_to}}"></div>
+<div class="field"><label>Status</label><select name="status"><option value="">All active statuses</option>{% for code,label in statuses %}<option value="{{code}}" {% if status == code %}selected{% endif %}>{{label}}</option>{% endfor %}</select></div>
+<div class="field"><label>Vehicle plate</label><input name="plate" value="{{plate}}" placeholder="e.g. UBA 123A"></div>
+<div class="field"><button class="btn" style="width:100%">Apply filters</button><a class="btn light" style="width:100%;margin-top:6px" href="{% url 'queue' %}">Today / Reset</a></div>
+</form>
+<div class="queue-cards">
+{% for v in visits %}
+<article class="queue-item">
+ <div class="queue-head"><div><div class="queue-plate">{{v.vehicle.plate_number}}</div><div class="queue-meta">{{v.ticket_number}} · {{v.created_at|date:'d M Y, H:i'}}</div></div><span class="pill {{v.status|lower}}">{{v.get_status_display}}</span></div>
+ <div><b>{{v.service_names}}</b><div class="queue-meta">Washers: {% for c in v.commissions.all %}{{c.employee.name}}{% if not forloop.last %}, {% endif %}{% empty %}Not assigned{% endfor %}</div></div>
+ <div class="queue-actions">
+  <a class="btn light" href="{% url 'visit_detail' v.id %}">Open ticket</a>
+  {% if v.status == 'WASHING' %}<form method="post" action="{% url 'yard_action' v.id 'finish' %}">{% csrf_token %}<button class="btn ok">Finish washing</button></form>
+  {% elif v.status == 'PAID' %}<a class="btn warn" href="{% url 'receipt' v.id %}">Print release form</a>
+  {% elif v.status == 'WAITING' %}<form method="post" action="{% url 'yard_action' v.id 'start' %}">{% csrf_token %}<button class="btn alt">Start washing</button></form>
+  {% elif v.status == 'COMPLETED' %}<span class="queue-meta">Awaiting payment</span>{% endif %}
+ </div>
+</article>
+{% empty %}<div class="card muted">No active washes match the selected filters.</div>{% endfor %}
+</div>
+{% endblock %}

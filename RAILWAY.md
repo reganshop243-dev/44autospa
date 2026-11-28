@@ -1,26 +1,55 @@
+# Putting 44 Auto Spa online on Railway
 
-"""Production server for 44 Auto Spa."""
+The **shop computer keeps working exactly as now** (even with no internet). Railway holds a second copy that you can open from anywhere. The two copies keep each other up to date automatically (see **SYNC.md**).
 
-import os
+You need: a Railway account, a (private) GitHub account, and about 30 minutes.
 
-from waitress import serve
+## 1. Put the project on GitHub
+1. Create a **private** repository on GitHub.
+2. Upload the project folder to it. The included `.gitignore` already keeps your database, `.secret_key` and `.venv` out. **Never upload `db.sqlite3` or `.secret_key`.**
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+## 2. Create the project on Railway
+1. railway.com → **New Project → Deploy from GitHub repo** → choose your repository. Railway finds the `Dockerfile` and builds it.
+2. In the same project press **+ New → Database → Add PostgreSQL**.
 
-from config.wsgi import application
+## 3. Set the variables (app service → *Variables*)
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (use Railway's "Add reference" so the name of your database service is filled in) |
+| `SPA_SECRET_KEY` | a long random text (make one with the command below) |
+| `SPA_SYNC_TOKEN` | another long random text. **You will paste the same text on the shop computer.** Keep it private: it is the key that lets the shop server send data. |
 
-port = int(os.environ.get("SPA_PORT", "8000"))
-host = os.environ.get("SPA_BIND", "0.0.0.0")
+Make a random value on the shop computer (PowerShell):
 
-if os.environ.get("SPA_BEHIND_PROXY", "0").lower() in ("1", "true", "yes"):
-    host = "127.0.0.1"
+    .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
 
-print(f"44 Auto Spa serving on http://{host}:{port}")
-serve(
-    application,
-    host=host,
-    port=port,
-    threads=8,
-    max_request_body_size=10 * 1024 * 1024,
-    connection_limit=200,
-)
+Do not set `PORT`, `RAILWAY_PUBLIC_DOMAIN` or `SPA_HTTPS`: Railway provides what is needed and the system turns on HTTPS-only cookies by itself.
+
+## 4. Give it an address
+App service → **Settings → Networking → Generate Domain**. You get something like `https://spa-production.up.railway.app`. (Optionally set the health check path to `/health/`.)
+
+When the deployment finishes, open `https://<your address>/health/` — it must say `ok`. The login page is at `/login/`.
+
+## 5. Connect the shop computer
+1. Copy `server_settings.example.bat` to `server_settings.bat` and add (use your own address and token):
+
+        set SPA_SYNC_PEER_URL=https://spa-production.up.railway.app
+        set SPA_SYNC_TOKEN=the-same-long-secret-you-put-on-railway
+
+2. Update the files, then in PowerShell in the project folder:
+
+        .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+        .\manage.bat migrate
+
+   `migrate` marks all your existing cars, payments, workers, etc. to be copied online.
+3. Restart the server (or the computer, if auto-start is installed). The menu bar now shows **SHOP · Synced**. The first copy of your existing data takes a minute or two.
+4. Open your Railway address and sign in with **the same username and password you use in the shop**: your logins are copied online too.
+
+Check anytime with `.\manage.bat sync_status`, or the **Sync** page in the menu.
+
+## Things to know
+- **Admin page:** the Django `/admin/` page is switched off online (it simply does not exist there). Create or disable logins **on the shop server**; they copy online automatically.
+- **Cost:** Railway charges for what you use. A small system like this is usually a few dollars a month, but check Railway's current pricing. The shop server contacts it every few seconds, so the online server stays awake (that is intended).
+- **Changing code later:** push to GitHub and Railway redeploys. The online database tables update themselves on start.
+- **Yard phone:** on the shop Wi-Fi use the shop server; away from the shop (or if you prefer) the Railway address works too, and because it has a real HTTPS certificate the phone can install the Yard app from it with no extra certificate steps.
+- **Railway's own docs** (variables, domains, databases): docs.railway.com.

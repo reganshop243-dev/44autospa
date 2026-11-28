@@ -11,8 +11,9 @@
 .ybtn{display:block;width:100%;margin-top:10px;min-height:54px;font-size:18px;border-radius:10px}
 .ycount{display:inline-block;min-width:28px;text-align:center;border-radius:999px;background:#111;color:#fff;font-weight:800;padding:2px 8px;margin-left:6px}
 .ysum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.ysum a{flex:1;min-width:120px;text-align:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;text-decoration:none;color:inherit;font-weight:700}.ysum b{display:block;font-size:22px}
-.yhold{margin-top:10px;font-size:13px;font-weight:700;color:#8a5a00;background:#fff4d6;border-radius:8px;padding:9px;text-align:center}
+.assign-form select{border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff}.yhold{margin-top:10px;font-size:13px;font-weight:700;color:#8a5a00;background:#fff4d6;border-radius:8px;padding:9px;text-align:center}
 </style>
+<div id="yard-online-warning" class="yhold" hidden>Internet connection lost. Yard actions are paused until the connection returns.</div>
 <form method="get" class="toolbar" style="margin-bottom:10px"><div><input name="q" value="{{q}}" placeholder="Find plate…" style="margin:0;font-size:17px"></div><div style="flex:0"><button class="btn">Find</button></div>{% if q %}<div style="flex:0"><a class="btn light" href="{% url 'yard' %}">Clear</a></div>{% endif %}</form>
 <div class="ysum">{% for c in columns %}<a href="#col-{{c.code}}"><b>{{c.visits|length}}</b>{{c.title|truncatechars:14}}</a>{% endfor %}<a href="#"><b>{{released_today}}</b>Released today</a></div>
 <div class="ycols">
@@ -22,6 +23,14 @@
 <div class="ymeta">{{v.vehicle.make_model|default:'Vehicle'}}{% if v.vehicle.color %} · {{v.vehicle.color}}{% endif %}</div>
 <div class="ymeta"><b>{{v.service_names}}</b></div>
 <div class="ymeta">Workers: {% for e in v.employees.all %}{{e.name}}{% if not forloop.last %}, {% endif %}{% empty %}not assigned{% endfor %}</div>
+{% if c.code == 'WAITING' or c.code == 'WASHING' %}
+<form method="post" action="{% url 'yard_assign' v.id %}" class="assign-form">
+{% csrf_token %}<label style="display:block;font-size:12px;font-weight:800;margin:8px 0 5px">Assign washers</label>
+<select name="employees" multiple size="3" aria-label="Select washers" style="width:100%;min-height:84px">
+{% for e in active_employees %}<option value="{{e.id}}" {% if e in v.employees.all %}selected{% endif %}>{{e.name}}</option>{% endfor %}
+</select><button class="btn light ybtn" style="min-height:42px;font-size:14px">Save washer assignment</button>
+</form>
+{% endif %}
 <div class="ymeta" style="color:#777">In since {{v.created_at|date:'H:i'}}{% if v.started_at and c.code != 'WAITING' %} · started {{v.started_at|date:'H:i'}}{% endif %}{% if v.completed_at and c.code in 'COMPLETED PAID' %} · finished {{v.completed_at|date:'H:i'}}{% endif %}</div>
 {% if v.notes %}<div class="ymeta">📝 {{v.notes|truncatechars:80}}</div>{% endif %}
 {% if c.code == 'WAITING' %}<form method="post" action="{% url 'yard_action' v.id 'start' %}">{% csrf_token %}<button class="btn alt ybtn">▶ START WASHING</button></form>
@@ -31,8 +40,11 @@
 </div>{% empty %}<p class="muted" style="margin-top:12px">No cars.</p>{% endfor %}
 </section>{% endfor %}
 </div>
-<p class="muted" style="text-align:center;margin-top:16px;font-size:12px">Updates itself every 20 seconds.</p>
+<p class="muted" style="text-align:center;margin-top:16px;font-size:12px">Online yard control · refreshes every 20 seconds. Keep this screen connected to the internet.</p>
 <script>
+const warning=document.getElementById('yard-online-warning');
+function yardNetwork(){const offline=!navigator.onLine;if(warning)warning.hidden=!offline;document.querySelectorAll('.ycar form button').forEach(button=>button.disabled=offline);}
+window.addEventListener('online',yardNetwork);window.addEventListener('offline',yardNetwork);yardNetwork();
 let lastTouch=Date.now();['touchstart','mousedown','keydown'].forEach(e=>document.addEventListener(e,()=>lastTouch=Date.now(),{passive:true}));
 setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastTouch>8000&&document.activeElement.tagName!=='INPUT')location.reload();},20000);
 </script>

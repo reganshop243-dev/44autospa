@@ -352,9 +352,9 @@ YARD_ACTIONS = {'start': 'WASHING', 'finish': 'COMPLETED', 'release': 'RELEASED'
 
 @login_required
 def yard(request):
-    """Yard controller screen: every car in the yard, by stage, with one-tap controls. No money is shown here."""
+    """Online-first yard controller: stage vehicles and assign washers."""
     q = request.GET.get('q', '').strip()
-    qs = WashVisit.objects.filter(status__in=['WAITING', 'WASHING', 'COMPLETED', 'PAID']).select_related('vehicle', 'service').prefetch_related('employees').order_by('created_at')
+    qs = WashVisit.objects.filter(status__in=['WAITING', 'WASHING', 'COMPLETED', 'PAID']).select_related('vehicle', 'service').prefetch_related('employees', 'commissions__employee').order_by('created_at')
     if q:
         qs = qs.filter(vehicle__plate_number__icontains=normalize_plate(q))
     stages = {'WAITING': [], 'WASHING': [], 'COMPLETED': [], 'PAID': []}
@@ -367,7 +367,37 @@ def yard(request):
         {'code': 'COMPLETED', 'title': 'Finished — waiting for payment', 'hint': 'Washed. Cashier must take payment before release', 'visits': stages['COMPLETED']},
         {'code': 'PAID', 'title': 'Paid — ready to release', 'hint': 'Customer has paid. Hand the car over', 'visits': stages['PAID']},
     ]
-    return render(request, 'wash/yard.html', {'columns': columns, 'q': q, 'released_today': released_today})
+    return render(request, 'wash/yard.html', {
+        'columns': columns, 'q': q, 'released_today': released_today,
+        'active_employees': Employee.objects.filter(active=True).order_by('name'),
+    })
+
+
+@login_required
+def yard_assign(request, pk):
+    if request.method != 'POST':
+        return HttpResponseForbidden('Washer assignments must be submitted as POST.')
+    visit = get_object_or_404(WashVisit, pk=pk, status__in=['WAITING', 'WASHING'])
+    employee_ids = request.POST.getlist('employees')
+    employees = list(Employee.objects.filter(pk__in=employee_ids, active=True))
+    with transaction.atomic():
+        existing = {c.employee_id: c for c in visit.commissions.select_related('employee')}
+        selected_ids = {e.pk for e in employees}
+        # Keep already-paid commission rows; replace only unpaid assignments.
+        for employee_id, commission in existing.items():
+            if not commission.is_paid and employee_id not in selected_ids:
+                commission.delete()
+        for employee in employees:
+            if employee.pk not in existing:
+                VisitCommission.objects.create(
+                    visit=visit, employee=employee,
+                    amount=employee.default_commission or Decimal('0'),
+                )
+        paid_ids = {c.employee_id for c in existing.values() if c.is_paid}
+        visit.employees.set(selected_ids | paid_ids)
+        audit(request, 'UPDATE', visit, f'Yard washer assignment updated: {", ".join(e.name for e in employees) or "none"}')
+    messages.success(request, f'Washers updated for {visit.vehicle.plate_number}.')
+    return redirect('yard')
 
 
 @login_required
@@ -377,6 +407,11 @@ def yard_action(request, pk, action):
     status = YARD_ACTIONS.get(action)
     if not status:
         return HttpResponseForbidden('Unknown action.')
+    if action == 'start':
+        visit_to_start = get_object_or_404(WashVisit, pk=pk)
+        if not visit_to_start.employees.exists():
+            messages.error(request, f'Assign at least one washer to {visit_to_start.vehicle.plate_number} before starting the wash.')
+            return redirect('yard')
     visit, ok = change_status(request, pk, status)
     plate = visit.vehicle.plate_number
     if ok:
@@ -425,6 +460,24 @@ def receipt(request, pk):
 
 
 @login_required
+def release_from_receipt(request, pk):
+    if request.method != 'POST':
+        return HttpResponseForbidden('Vehicle release must be submitted as POST.')
+    visit = get_object_or_404(WashVisit.objects.select_related('vehicle'), pk=pk)
+    if not getattr(visit, 'payment', None):
+        return HttpResponseForbidden('Record payment before releasing this vehicle.')
+    if visit.status == 'RELEASED':
+        return redirect('release_receipt', pk)
+    if visit.status != 'PAID':
+        return HttpResponseForbidden('Only paid vehicles can be released.')
+    released_visit, ok = change_status(request, pk, 'RELEASED')
+    if not ok:
+        return HttpResponseForbidden('Vehicle status changed. Refresh and try again.')
+    messages.success(request, f'{released_visit.vehicle.plate_number} released successfully.')
+    return redirect('release_receipt', pk)
+
+
+@login_required
 def release_receipt(request, pk):
     visit = get_object_or_404(WashVisit.objects.select_related('vehicle', 'service', 'created_by', 'released_by').prefetch_related('employees'), pk=pk)
     payment = getattr(visit, 'payment', None)
@@ -435,8 +488,23 @@ def release_receipt(request, pk):
 
 @login_required
 def queue(request):
-    visits = WashVisit.objects.filter(status__in=['WAITING', 'WASHING', 'COMPLETED', 'PAID']).select_related('vehicle', 'service').prefetch_related('commissions__employee').order_by('created_at')
-    return render(request, 'wash/queue.html', {'visits': visits})
+    visits = WashVisit.objects.filter(status__in=['WAITING', 'WASHING', 'COMPLETED', 'PAID']).select_related('vehicle', 'service', 'payment').prefetch_related('commissions__employee').order_by('created_at')
+    date_from, date_to = parse_date_filters(request, default_today=True)
+    plate = request.GET.get('plate', '').strip()
+    status = request.GET.get('status', '').strip()
+    if date_from:
+        visits = visits.filter(created_at__date__gte=date_from)
+    if date_to:
+        visits = visits.filter(created_at__date__lte=date_to)
+    if plate:
+        visits = visits.filter(vehicle__plate_number__icontains=normalize_plate(plate))
+    if status in {'WAITING', 'WASHING', 'COMPLETED', 'PAID'}:
+        visits = visits.filter(status=status)
+    return render(request, 'wash/queue.html', {
+        'visits': visits, 'date_from': date_from, 'date_to': date_to,
+        'plate': plate, 'status': status,
+        'statuses': [x for x in WashVisit.STATUS_CHOICES if x[0] in {'WAITING','WASHING','COMPLETED','PAID'}],
+    })
 
 
 @login_required

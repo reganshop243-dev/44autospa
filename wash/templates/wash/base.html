@@ -121,13 +121,15 @@ label{font-weight:800;font-size:13px}
  .grid2,.grid3{grid-template-columns:1fr}
  .toolbar{align-items:stretch}
  .toolbar>div{min-width:0}
- .tablewrap{display:none}
+ .tablewrap{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .tablewrap table{min-width:680px}
+ .tablewrap th,.tablewrap td{padding:9px 10px;font-size:12px;white-space:normal}
  .recent-mobile{display:grid;gap:9px}
  .recent-item{display:grid;grid-template-columns:1fr auto;gap:5px 10px;padding:13px;border:1px solid var(--line);border-radius:13px;background:#fff}
  .recent-item .plate{font-size:15px;font-weight:900}
  .recent-item .service{grid-column:1/-1;color:var(--muted);font-size:12px}
  .recent-item .amount{font-weight:900;font-variant-numeric:tabular-nums}
- .mobile-dock{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:80;padding:8px 7px calc(8px + var(--safe-bottom));background:rgba(255,255,255,.97);backdrop-filter:blur(18px);border-top:1px solid #e5e7eb;box-shadow:0 -8px 25px rgba(22,26,34,.08)}
+ .mobile-dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;left:0;right:0;bottom:0;z-index:80;padding:8px 7px calc(8px + var(--safe-bottom));background:rgba(255,255,255,.97);backdrop-filter:blur(18px);border-top:1px solid #e5e7eb;box-shadow:0 -8px 25px rgba(22,26,34,.08)}
  .mobile-dock a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#747985;font-size:10px;font-weight:800;padding:5px 2px;border-radius:10px}
  .mobile-dock a span:first-child{font-size:19px;line-height:1.15}
  .mobile-dock a.active{color:var(--brand);background:#fff0f1}
@@ -199,6 +201,7 @@ label{font-weight:800;font-size:13px}
   <a href="{% url 'cashier' %}" class="{% if request.resolver_match.url_name == 'cashier' %}active{% endif %}"><span>▤</span><span>Cashier</span></a>
   <a href="{% url 'queue' %}" class="{% if request.resolver_match.url_name == 'queue' %}active{% endif %}"><span>🚿</span><span>Queue</span></a>
   <a href="{% url 'visit_create' %}" class="{% if request.resolver_match.url_name == 'visit_create' %}active{% endif %}"><span>＋</span><span>New Wash</span></a>
+  <a href="{% url 'expenses' %}" class="{% if request.resolver_match.url_name == 'expenses' %}active{% endif %}"><span>↗</span><span>Expenses</span></a>
   <a href="{% url 'reports' %}" class="{% if request.resolver_match.url_name == 'reports' %}active{% endif %}"><span>▥</span><span>Reports</span></a>
 </nav>
 {% endif %}

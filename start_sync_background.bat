@@ -1,10 +1,8 @@
-#Requires -RunAsAdministrator
-foreach ($t in '44 Auto Spa Server','44 Auto Spa HTTPS (Caddy)') {
-    if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
-        Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
-        Unregister-ScheduledTask -TaskName $t -Confirm:$false
-        Write-Host "Removed task: $t"
-    }
-}
-Get-NetFirewallRule -DisplayName '44 Auto Spa' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-Write-Host 'Auto-start and firewall rule removed. (If the server is still running, close it with Task Manager: python.exe.)'
+@echo off
+REM Persistent shop-to-Railway synchronization worker. Safe to run while offline; retries automatically.
+cd /d %~dp0
+if exist server_settings.bat call server_settings.bat
+if "%SPA_SYNC_PEER_URL%"=="" exit /b 0
+if "%SPA_SYNC_TOKEN%"=="" exit /b 0
+if not exist logs mkdir logs
+".venv\Scripts\python.exe" manage.py run_sync --interval 8 >> logs\sync.log 2>&1

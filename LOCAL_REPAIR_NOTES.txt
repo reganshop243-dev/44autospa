@@ -1,1 +1,32 @@
-web: python manage.py migrate --noinput && python manage.py sync_backfill && python manage.py collectstatic --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+44 AUTO SPA - LOCAL SOURCE REPAIR
+
+This repair aligns the Django models, migrations, signals and event-sync package with the event-based schema already present in the local SQLite database.
+
+IMPORTANT
+- This archive intentionally does NOT include db.sqlite3, backups, .venv, .secret_key, or server_settings.bat.
+- Keep your existing database and virtual environment in place.
+- The uploaded server_settings.bat contained a sync token. Treat that token as exposed and rotate it before enabling sync. Do not copy the old token into a new settings file.
+- The old sequence/version sync migration branch was unapplied in the migration status supplied for this local database. Its four conflicting migration files have been removed from this source copy; the already-applied event migrations 0008_syncpeerstate... and 0009_syncconflict are retained.
+
+LOCAL INSTALL
+1. Stop the Django server and any old sync worker.
+2. Make another database backup:
+     python manage.py backup_database
+3. Extract this archive over the existing project folder. Do not delete db.sqlite3 or .venv.
+4. Run the included cleanup script from the project folder (it removes only the obsolete sync source/migration files listed in the repair):
+     .\apply_local_repair.ps1
+5. In PowerShell, activate the existing environment:
+     .\.venv\Scripts\Activate.ps1
+6. Run:
+     python manage.py check
+     python manage.py showmigrations wash
+     python manage.py makemigrations --check --dry-run
+7. If those commands succeed, start the local server:
+     python manage.py runserver 0.0.0.0:8001
+8. Open http://127.0.0.1:8001/ and sign in. Confirm the dashboard loads.
+
+Do not run any data reset, flush, or delete command. Do not run the retired sequence-based sync restore command.
+
+If check/makemigrations reports an error, stop and share the complete output before running further migration commands.
+
+The server_settings.bat in your existing folder is not replaced by this archive. For local testing, sync is not needed. Before enabling sync later, replace the old settings with the current server_settings.example.bat values and a newly rotated token.

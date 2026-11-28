@@ -1,3 +1,6 @@
+
+"""Production server for 44 Auto Spa."""
+
 import os
 
 from waitress import serve
@@ -13,7 +16,6 @@ if os.environ.get("SPA_BEHIND_PROXY", "0").lower() in ("1", "true", "yes"):
     host = "127.0.0.1"
 
 print(f"44 Auto Spa serving on http://{host}:{port}")
-
 serve(
     application,
     host=host,

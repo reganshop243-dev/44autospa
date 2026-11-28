@@ -1,3 +1,20 @@
-{% extends 'wash/base.html' %}{% block content %}<div class="toolbar"><div><h1 style="margin:0">Expenses</h1><span class="muted">Filter spending by date, category and person who recorded payment.</span></div><div><a class="btn alt" href="{% url 'expense_create' %}">+ Record Expense</a></div></div>
-<form class="card toolbar no-print" method="get"><div><label>From</label><input type="date" name="from" value="{{date_from}}"></div><div><label>To</label><input type="date" name="to" value="{{date_to}}"></div><div><label>Category</label><input name="category" value="{{category}}" placeholder="e.g. Supplies"></div><div><label>Paid / recorded by</label><select name="paid_by"><option value="">All users</option>{% for u in users %}<option value="{{u.id}}" {% if paid_by == u.id|stringformat:'s' %}selected{% endif %}>{{u.get_full_name|default:u.username}}</option>{% endfor %}</select></div><div style="flex:0"><button class="btn">Filter</button></div><div style="flex:0"><a class="btn light" href="{% url 'expenses' %}">Reset</a></div></form>
-<div class="card"><h2>Filtered total: UGX {{total|floatformat:0}}</h2><div class="tablewrap"><table><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th>Paid / recorded by</th></tr>{% for e in expenses %}<tr><td>{{e.created_at|date:'d M Y H:i'}}</td><td>{{e.category}}</td><td>{{e.description}}</td><td>UGX {{e.amount|floatformat:0}}</td><td>{{e.paid_by.get_full_name|default:e.paid_by.username}}</td></tr>{% empty %}<tr><td colspan="5">No expenses match these filters.</td></tr>{% endfor %}</table></div></div>{% endblock %}
+{% extends 'wash/base.html' %}{% block title %}Expenses — 44 Auto Spa{% endblock %}{% block content %}
+<style>
+.expense-filters{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end}
+.expense-filters label{display:block;font-size:12px;font-weight:800;margin-bottom:5px}
+.expense-mobile{display:none;gap:9px}.expense-item{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}
+.expense-item .amount{font-size:19px;font-weight:900}.expense-item .meta{font-size:12px;color:var(--muted);margin-top:4px}
+@media(max-width:760px){.expense-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.expense-filters .wide{grid-column:1/-1}.expense-mobile{display:grid}.expense-desktop{display:none}}
+</style>
+<div class="toolbar"><div><h1 style="margin:0">Expenses</h1><span class="muted">Record and filter spending</span></div><a class="btn alt" href="{% url 'expense_create' %}">+ Record Expense</a></div>
+<form class="card expense-filters no-print" method="get">
+<div><label>From</label><input type="date" name="from" value="{{date_from}}"></div>
+<div><label>To</label><input type="date" name="to" value="{{date_to}}"></div>
+<div><label>Category</label><input name="category" value="{{category}}" placeholder="e.g. Supplies"></div>
+<div><label>Recorded by</label><select name="paid_by"><option value="">All users</option>{% for u in users %}<option value="{{u.id}}" {% if paid_by == u.id|stringformat:'s' %}selected{% endif %}>{{u.get_full_name|default:u.username}}</option>{% endfor %}</select></div>
+<div><button class="btn" style="width:100%">Filter</button><a class="btn light" style="width:100%;margin-top:6px" href="{% url 'expenses' %}">Reset</a></div>
+</form>
+<div class="card"><h2 style="margin-top:0">Filtered total: UGX {{total|floatformat:0}}</h2>
+<div class="tablewrap expense-desktop"><table><tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th>Recorded by</th></tr>{% for e in expenses %}<tr><td>{{e.created_at|date:'d M Y H:i'}}</td><td>{{e.category}}</td><td>{{e.description|default:'—'}}</td><td>UGX {{e.amount|floatformat:0}}</td><td>{{e.paid_by.get_full_name|default:e.paid_by.username}}</td></tr>{% empty %}<tr><td colspan="5">No expenses match these filters.</td></tr>{% endfor %}</table></div>
+<div class="expense-mobile">{% for e in expenses %}<article class="expense-item"><div style="display:flex;justify-content:space-between;gap:8px"><b>{{e.category}}</b><span class="amount">UGX {{e.amount|floatformat:0}}</span></div><div>{{e.description|default:'No description'}}</div><div class="meta">{{e.created_at|date:'d M Y · H:i'}} · {{e.paid_by.get_full_name|default:e.paid_by.username}}</div></article>{% empty %}<p class="muted">No expenses match these filters.</p>{% endfor %}</div>
+</div>{% endblock %}
