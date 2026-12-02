@@ -89,6 +89,11 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_SAMESITE = 'Lax'
 SESSION_COOKIE_AGE = 14 * 60 * 60          # a shift: staff sign in again each day
+
+# Yoola SMS integration (same API contract used by Dora's Dental Gem).
+YOOLA_API_URL = os.environ.get('YOOLA_API_URL', 'https://yoolasms.com/api/v1/send')
+YOOLA_API_KEY = os.environ.get('YOOLA_API_KEY', '')
+YOOLA_SENDER_ID = os.environ.get('YOOLA_SENDER_ID', 'YoolaSMS')
 X_FRAME_OPTIONS = 'DENY'
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'

@@ -28,7 +28,8 @@ def issue_customer_claim(request, visit):
         return
     if CustomerPortalAccount.objects.filter(customer=customer, active=True).exists():
         return
-    code = f"{secrets.randbelow(100000000):08d}"
+    # The six-digit ticket is also the one-time activation code; no second code to enter.
+    code = str(visit.ticket_number)
     CustomerPortalClaim.objects.update_or_create(
         visit=visit,
         defaults={
@@ -98,7 +99,7 @@ def customer_claim(request):
     if request.method == 'POST':
         phone = request.POST.get('phone', '').strip()[:30]
         ticket = request.POST.get('ticket', '').strip().upper()
-        code = request.POST.get('code', '').strip()
+        code = ticket
         password = request.POST.get('password', '')
         confirm = request.POST.get('confirm_password', '')
         ip = _ip(request)

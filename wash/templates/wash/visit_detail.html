@@ -19,16 +19,15 @@
 </style>
 <div class="card" style="margin-bottom:16px;border:2px solid #13834b">
 <h2 style="margin-top:0">Customer app access slip</h2>
-<p>Print this small slip and give it to the customer. It includes the app QR code, ticket number and one-time activation code.</p>
+<p>Print this small slip and give it to the customer. It includes the app QR code and six-digit ticket number. The ticket number is also the one-time activation code.</p>
 <div id="customer-onboarding-slip" class="onboarding-slip">
  <div>
   <h2>44 AUTO SPA · CUSTOMER APP</h2>
   <p>Scan to open the customer app and track your vehicle.</p>
   <p><b>Vehicle:</b> {{ visit.vehicle.plate_number }}</p>
   <p><b>Phone:</b> {{ visit.vehicle.customer.phone }}</p>
-  <p><b>Ticket:</b> {{ visit.ticket_number }}</p>
-  <p><b>Activation code</b></p>
-  <p class="onboarding-code">{{ portal_claim_code }}</p>
+  <p><b>Your 6-digit ticket / activation code</b></p>
+  <p class="onboarding-code">{{ visit.ticket_number }}</p>
   <p>Valid for 7 days · Use once to create your password.</p>
  </div>
  <img class="onboarding-qr" src="{% url 'customer_qr' %}" alt="44 Auto Spa customer app QR code">

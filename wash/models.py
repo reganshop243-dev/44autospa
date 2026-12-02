@@ -3,6 +3,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 import uuid
+import secrets
 from .sync.models import SyncTrackedModel
 
 class Customer(SyncTrackedModel):
@@ -71,10 +72,17 @@ class WashVisit(SyncTrackedModel):
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.CharField(max_length=255, blank=True)
     cancelled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='cancelled_wash_visits')
-    def save(self,*args,**kwargs):
+    def save(self, *args, **kwargs):
+        # New customer-facing tickets are short, numeric and unique.
         if not self.ticket_number:
-            self.ticket_number = f"W{timezone.now():%Y%m%d%H%M%S%f}"[-18:]
-        super().save(*args,**kwargs)
+            for _ in range(100):
+                candidate = str(secrets.randbelow(900000) + 100000)
+                if not WashVisit.objects.filter(ticket_number=candidate).exists():
+                    self.ticket_number = candidate
+                    break
+            if not self.ticket_number:
+                raise RuntimeError('Could not generate a unique six-digit ticket number.')
+        super().save(*args, **kwargs)
     @property
     def total(self): return max(Decimal('0'), self.price - self.discount)
     @property

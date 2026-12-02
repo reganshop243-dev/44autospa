@@ -16,6 +16,7 @@ from .forms import VisitEditForm, VehicleForm, CustomerForm, VisitForm, PaymentF
 from .security import manager_required, client_ip, lockout_seconds
 from .models import Vehicle, Customer, WashVisit, Payment, AuditLog, Service, VehicleDetection, Expense, Employee, VisitCommission, CommissionPayout, WashVisitService
 from .customer_portal import issue_customer_claim
+from .sms import send_visit_notification
 from .models import CustomerPickupRequest, CustomerPortalAccount
 
 
@@ -175,6 +176,7 @@ def visit_create(request):
                     save_commissions(visit, f.cleaned_data['commissions'])
                     issue_customer_claim(request, visit)
                     audit(request, 'CREATE', visit, f'Created wash ticket {visit.ticket_number} for {visit.vehicle.plate_number}; commissions: {commission_summary(visit.commissions.select_related("employee"))}')
+                send_visit_notification(request, visit, 'registered')
                 messages.success(request, f'Ticket {visit.ticket_number} created.')
                 return redirect('visit_detail', visit.pk)
     else:
@@ -255,6 +257,7 @@ def cashier(request):
                         issue_customer_claim(request, visit)
                         service_summary = ', '.join(f'{svc.name} UGX {price:,.0f}' for svc, price in priced_lines)
                         audit(request, 'CREATE', visit, f'Check-in: {vehicle.plate_number}; {service_summary}; Total UGX {visit.total:,.0f}; commissions: {commission_summary(visit.commissions.select_related("employee"))}')
+                    send_visit_notification(request, visit, 'registered')
                     messages.success(request, f'{vehicle.plate_number} checked in with {len(priced_lines)} service(s). Ticket {visit.ticket_number}.')
                     return redirect('visit_detail', visit.pk)
     else:
@@ -350,6 +353,10 @@ def change_status(request, pk, status):
         # state through SyncTrackedModel so the Railway customer portal sees it.
         visit.save(update_fields=list(fields.keys()))
         audit(request, 'RELEASE' if status == 'RELEASED' else 'STATUS', visit, f'{old} → {status} for {visit.ticket_number}')
+    if status == 'RELEASED':
+        # Refresh first-time activation for customers who have not yet created an account.
+        issue_customer_claim(request, visit)
+        send_visit_notification(request, visit, 'released')
     return visit, True
 
 

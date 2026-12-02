@@ -53,3 +53,14 @@ Check anytime with `.\manage.bat sync_status`, or the **Sync** page in the menu.
 - **Changing code later:** push to GitHub and Railway redeploys. The online database tables update themselves on start.
 - **Yard phone:** on the shop Wi-Fi use the shop server; away from the shop (or if you prefer) the Railway address works too, and because it has a real HTTPS certificate the phone can install the Yard app from it with no extra certificate steps.
 - **Railway's own docs** (variables, domains, databases): docs.railway.com.
+
+## Customer SMS (Yoola)
+
+Set these variables on the 44 Auto Spa Railway service (Railway variables are service-specific):
+
+- `YOOLA_API_KEY` = the same Yoola API key used by Dora's Dental Gem
+- `YOOLA_SENDER_ID` = `YoolaSMS` (or the approved sender ID on your Yoola account)
+- `YOOLA_API_URL` = `https://yoolasms.com/api/v1/send`
+
+The app sends a registration SMS when a wash ticket is created and a release SMS when the vehicle is released. New tickets use unique six-digit numeric ticket numbers; the ticket number is also the one-time customer account activation code. Existing customer accounts continue to sign in with their phone number and existing password.
+
