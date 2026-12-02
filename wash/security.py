@@ -2,6 +2,7 @@
 from datetime import timedelta
 
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 
 LOGIN_WINDOW = timedelta(minutes=10)
@@ -49,7 +50,16 @@ OTHER_ROLE_GROUPS = ['Cashier', 'Manager', 'Owner']
 
 
 def manager_required(user):
-    return user.is_superuser or user.groups.filter(name__in=['Manager', 'Owner']).exists()
+    """Recognize management groups regardless of capitalization.
+
+    Some existing deployments created role groups as `manager`/`owner`,
+    while the setup command creates `Manager`/`Owner`.
+    """
+    if not user or not user.is_authenticated:
+        return False
+    return user.is_superuser or user.groups.filter(
+        Q(name__iexact='Manager') | Q(name__iexact='Owner')
+    ).exists()
 
 
 def is_yard_only(user):
