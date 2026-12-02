@@ -155,6 +155,8 @@ label{font-weight:800;font-size:13px}
       <a href="{% url 'vehicles' %}">Vehicles</a>
       <a href="{% url 'visit_create' %}">New Wash</a>
       <a href="{% url 'reports' %}">Reports</a>
+      <a href="{% url 'pickup_requests_staff' %}">Customer pickups</a>
+      <a href="{% url 'customer_sticker' %}">Customer QR sticker</a>
       <a href="{% url 'completed_released' %}" class="low-priority">Completed / Released</a>
       {% if is_manager %}
         <a href="{% url 'commissions' %}" class="low-priority">Commissions</a>

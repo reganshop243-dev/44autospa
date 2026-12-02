@@ -2,9 +2,24 @@ from django.urls import path
 from . import views, views_sync
 
 from .pwa_views import service_worker
+from . import customer_portal
 
 urlpatterns = [
     path('sw.js', service_worker, name='service_worker'),
+    path('customer/', customer_portal.customer_home, name='customer_home'),
+    path('customer/login/', customer_portal.customer_login, name='customer_login'),
+    path('customer/claim/', customer_portal.customer_claim, name='customer_claim'),
+    path('visits/<int:pk>/customer-claim/', customer_portal.regenerate_customer_claim, name='regenerate_customer_claim'),
+    path('customer/logout/', customer_portal.customer_logout, name='customer_logout'),
+    path('customer/status.json', customer_portal.customer_status_api, name='customer_status_api'),
+    path('customer/request-pickup/', customer_portal.customer_pickup_request, name='customer_pickup_request'),
+    path('customer/install/', customer_portal.customer_install, name='customer_install'),
+    path('customer/manifest.webmanifest', customer_portal.customer_manifest, name='customer_manifest'),
+    path('customer/sw.js', customer_portal.customer_service_worker, name='customer_service_worker'),
+    path('customer/sticker/', customer_portal.customer_sticker, name='customer_sticker'),
+    path('customer/qr.png', customer_portal.customer_qr, name='customer_qr'),
+    path('pickup-requests/', customer_portal.pickup_requests_staff, name='pickup_requests_staff'),
+    path('pickup-requests/<int:pk>/update/', customer_portal.pickup_request_update, name='pickup_request_update'),
     path('', views.dashboard, name='dashboard'),
     path('cashier/', views.cashier, name='cashier'),
     path('vehicles/', views.vehicles, name='vehicles'),

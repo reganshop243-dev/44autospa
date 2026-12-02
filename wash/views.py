@@ -15,6 +15,8 @@ from django import forms
 from .forms import VisitEditForm, VehicleForm, CustomerForm, VisitForm, PaymentForm, QuickWashForm, CommissionMixin, CommissionPayoutForm, EmployeeForm
 from .security import manager_required, client_ip, lockout_seconds
 from .models import Vehicle, Customer, WashVisit, Payment, AuditLog, Service, VehicleDetection, Expense, Employee, VisitCommission, CommissionPayout, WashVisitService
+from .customer_portal import issue_customer_claim
+from .models import CustomerPickupRequest, CustomerPortalAccount
 
 
 def audit(request, action, obj, description):
@@ -96,6 +98,7 @@ def dashboard(request):
         'comm_owed': comm_owed,
         'detections': detections.count(),
         'unmatched': unmatched,
+        'customer_pickup_requests': CustomerPickupRequest.objects.filter(status='NEW').count(),
         'recent': visits.select_related('vehicle', 'service').order_by('-created_at')[:12],
     }
     return render(request, 'wash/dashboard.html', ctx)
@@ -170,6 +173,7 @@ def visit_create(request):
                 with transaction.atomic():
                     visit.save()
                     save_commissions(visit, f.cleaned_data['commissions'])
+                    issue_customer_claim(request, visit)
                     audit(request, 'CREATE', visit, f'Created wash ticket {visit.ticket_number} for {visit.vehicle.plate_number}; commissions: {commission_summary(visit.commissions.select_related("employee"))}')
                 messages.success(request, f'Ticket {visit.ticket_number} created.')
                 return redirect('visit_detail', visit.pk)
@@ -248,6 +252,7 @@ def cashier(request):
                             for svc, price in priced_lines
                         ])
                         save_commissions(visit, form.cleaned_data['commissions'])
+                        issue_customer_claim(request, visit)
                         service_summary = ', '.join(f'{svc.name} UGX {price:,.0f}' for svc, price in priced_lines)
                         audit(request, 'CREATE', visit, f'Check-in: {vehicle.plate_number}; {service_summary}; Total UGX {visit.total:,.0f}; commissions: {commission_summary(visit.commissions.select_related("employee"))}')
                     messages.success(request, f'{vehicle.plate_number} checked in with {len(priced_lines)} service(s). Ticket {visit.ticket_number}.')
@@ -302,8 +307,17 @@ def can_edit_commissions(user, visit):
 
 def visit_detail_response(request, visit, payment_form, payment):
     comms = list(visit.commissions.select_related('employee', 'payout'))
+    claim_codes = request.session.get('portal_claim_codes', {})
+    portal_claim_code = claim_codes.pop(str(visit.pk), None)
+    request.session['portal_claim_codes'] = claim_codes
+    request.session.modified = True
     return render(request, 'wash/visit_detail.html', {
         'visit': visit, 'payment_form': payment_form, 'payment': payment,
+        'portal_claim_code': portal_claim_code,
+        'can_issue_portal_claim': bool(
+            visit.vehicle.customer_id and visit.vehicle.customer.phone
+            and not CustomerPortalAccount.objects.filter(customer_id=visit.vehicle.customer_id, active=True).exists()
+        ),
         'commissions': comms, 'commission_total': sum(c.amount for c in comms),
         'can_edit_commissions': can_edit_commissions(request.user, visit),
         'can_edit_visit': can_edit_visit(request.user, visit),
@@ -332,6 +346,9 @@ def change_status(request, pk, status):
         if not WashVisit.objects.filter(pk=pk, status=old).update(**fields):
             return visit, False
         visit.refresh_from_db()
+        # QuerySet.update above provides the concurrency guard; save the confirmed
+        # state through SyncTrackedModel so the Railway customer portal sees it.
+        visit.save(update_fields=list(fields.keys()))
         audit(request, 'RELEASE' if status == 'RELEASED' else 'STATUS', visit, f'{old} → {status} for {visit.ticket_number}')
     return visit, True
 

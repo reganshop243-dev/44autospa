@@ -10,6 +10,13 @@
   <a class="btn" href="{% url 'visit_create' %}">＋ New wash ticket</a>
 </section>
 
+{% if customer_pickup_requests %}
+<div class="alert warning" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+  <div><strong>🚗 {{ customer_pickup_requests }} new customer pickup request{{ customer_pickup_requests|pluralize }}</strong><br><span style="font-size:13px">Customers are waiting for the team to contact them.</span></div>
+  <a class="btn warn small" href="{% url 'pickup_requests_staff' %}">View pickup requests</a>
+</div>
+{% endif %}
+
 {% if sync_conflict_count %}
   <div class="alert warning" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
     <div><strong>⚠ {{ sync_conflict_count }} unresolved sync conflicts</strong><br>
@@ -68,6 +75,8 @@
   <a class="quick-action" href="{% url 'queue' %}"><span class="quick-icon">🚿</span><span>Wash queue</span></a>
   <a class="quick-action" href="{% url 'vehicles' %}"><span class="quick-icon">🚘</span><span>Find vehicle</span></a>
   <a class="quick-action" href="{% url 'reports' %}"><span class="quick-icon">▥</span><span>View reports</span></a>
+  <a class="quick-action" href="{% url 'pickup_requests_staff' %}"><span class="quick-icon">🚗</span><span>Customer pickups ({{ customer_pickup_requests }})</span></a>
+  <a class="quick-action" href="{% url 'customer_sticker' %}"><span class="quick-icon">▦</span><span>Customer app QR</span></a>
   {% if is_manager and sync_enabled or node_name == 'ONLINE' %}<a class="quick-action" href="{% url 'sync_status' %}"><span class="quick-icon">↻</span><span>Sync & conflicts</span></a>{% endif %}
 </div>
 

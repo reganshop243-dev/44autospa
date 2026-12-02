@@ -240,3 +240,36 @@ class SyncConflict(models.Model):
 
     class Meta:
         ordering = ['-received_at']
+
+
+class CustomerPortalClaim(SyncTrackedModel):
+    customer = models.ForeignKey(Customer, on_delete=models.CASCADE, related_name='portal_claims')
+    visit = models.OneToOneField(WashVisit, on_delete=models.CASCADE, related_name='portal_claim')
+    code_hash = models.CharField(max_length=256)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class CustomerPortalAccount(models.Model):
+    customer = models.OneToOneField(Customer, on_delete=models.CASCADE, related_name='portal_account')
+    password_hash = models.CharField(max_length=256)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_login = models.DateTimeField(null=True, blank=True)
+
+
+class CustomerPickupRequest(SyncTrackedModel):
+    STATUS_CHOICES = [
+        ('NEW', 'New request'), ('CONTACTED', 'Customer contacted'),
+        ('COLLECTED', 'Vehicle collected'), ('CANCELLED', 'Cancelled'),
+    ]
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name='pickup_requests')
+    vehicle = models.ForeignKey(Vehicle, on_delete=models.PROTECT, related_name='pickup_requests', null=True, blank=True)
+    pickup_address = models.TextField()
+    contact_phone = models.CharField(max_length=30)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default='NEW')
+    created_at = models.DateTimeField(auto_now_add=True)
+    handled_at = models.DateTimeField(null=True, blank=True)
+    handled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
