@@ -1,11 +1,42 @@
 {% extends 'wash/base.html' %}{% block content %}
 <div class="toolbar"><div><h1 style="margin:0">{{visit.ticket_number}}</h1><span class="muted">Wash ticket</span></div><div>{% if can_edit_visit %}<a class="btn alt" href="{% url 'visit_edit' visit.id %}">Edit ticket / price</a> {% endif %}<a class="btn light" href="{% url 'cashier' %}">Back to Cashier</a></div></div>
 {% if portal_claim_code %}
+<style>
+.onboarding-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.onboarding-slip{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;border:1px dashed #333;border-radius:10px;padding:14px;background:#fff;color:#111;max-width:520px}
+.onboarding-slip h2{margin:0 0 6px;font-size:17px}.onboarding-slip p{margin:4px 0;font-size:12px}
+.onboarding-code{font-size:26px;font-weight:950;letter-spacing:.14em;margin:8px 0!important}
+.onboarding-qr{width:112px;height:112px;object-fit:contain}
+@media print{
+ @page{size:80mm auto;margin:3mm}
+ body *{visibility:hidden!important}
+ #customer-onboarding-slip,#customer-onboarding-slip *{visibility:visible!important}
+ #customer-onboarding-slip{position:absolute!important;left:0!important;top:0!important;width:74mm!important;max-width:74mm!important;box-sizing:border-box!important;border:0!important;border-radius:0!important;padding:2mm!important;margin:0!important;display:grid!important;grid-template-columns:1fr 24mm!important;gap:2mm!important;box-shadow:none!important}
+ #customer-onboarding-slip .onboarding-qr{width:23mm!important;height:23mm!important}
+ #customer-onboarding-slip h2{font-size:14px!important}
+ #customer-onboarding-slip .onboarding-code{font-size:22px!important}
+}
+</style>
 <div class="card" style="margin-bottom:16px;border:2px solid #13834b">
-<h2 style="margin-top:0">Customer portal access</h2>
-<p>Give this one-time code to the customer. They can scan the customer app QR sticker, then use this code with their phone number and ticket number to create their private account.</p>
-<p style="font-size:28px;font-weight:950;letter-spacing:.16em">{{ portal_claim_code }}</p>
-<p class="muted">Valid for 7 days. This code is shown only once.</p>
+<h2 style="margin-top:0">Customer app access slip</h2>
+<p>Print this small slip and give it to the customer. It includes the app QR code, ticket number and one-time activation code.</p>
+<div id="customer-onboarding-slip" class="onboarding-slip">
+ <div>
+  <h2>44 AUTO SPA · CUSTOMER APP</h2>
+  <p>Scan to open the customer app and track your vehicle.</p>
+  <p><b>Vehicle:</b> {{ visit.vehicle.plate_number }}</p>
+  <p><b>Phone:</b> {{ visit.vehicle.customer.phone }}</p>
+  <p><b>Ticket:</b> {{ visit.ticket_number }}</p>
+  <p><b>Activation code</b></p>
+  <p class="onboarding-code">{{ portal_claim_code }}</p>
+  <p>Valid for 7 days · Use once to create your password.</p>
+ </div>
+ <img class="onboarding-qr" src="{% url 'customer_qr' %}" alt="44 Auto Spa customer app QR code">
+</div>
+<div class="onboarding-actions" style="margin-top:12px">
+ <button type="button" class="btn ok" onclick="window.print()">Print customer access slip</button>
+ <span class="muted">This code is shown only once. Keep it private.</span>
+</div>
 </div>
 {% elif can_issue_portal_claim %}
 <div class="card" style="margin-bottom:16px">
