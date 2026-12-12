@@ -45,6 +45,21 @@ def phone_variants(value):
     return variants
 
 
+PHONE_FAIL_LIMIT = 5   # wrong attempts per phone number per 15 minutes (any device)
+
+
+def phone_locked(phone):
+    """True when too many wrong attempts were made against this phone number recently.
+    The ticket code has only six digits, so guessing must be limited per phone, not just per device."""
+    variants = list(phone_variants(phone))
+    if not str(phone or '').strip():
+        return False
+    return LoginAttempt.objects.filter(
+        username__in=variants, success=False,
+        created_at__gte=timezone.now() - timedelta(minutes=15),
+    ).count() >= PHONE_FAIL_LIMIT
+
+
 def issue_customer_claim(request, visit):
     customer = visit.vehicle.customer
     if not customer or not customer.phone:
@@ -102,7 +117,7 @@ def customer_login(request):
         matches = CustomerPortalAccount.objects.select_related('customer').filter(
             customer__phone__in=phone_variants(phone), active=True
         ) if phone else CustomerPortalAccount.objects.none()
-        if recent_failures < 10:
+        if recent_failures < 10 and not phone_locked(phone):
             candidates = list(matches[:2])
             if len(candidates) == 1 and check_password(password, candidates[0].password_hash):
                 account = candidates[0]
@@ -133,7 +148,7 @@ def customer_claim(request):
         claim = CustomerPortalClaim.objects.select_related('customer', 'visit__vehicle').filter(
             customer__phone__in=phone_variants(phone), visit__ticket_number__iexact=ticket,
             used_at__isnull=True, expires_at__gt=timezone.now(),
-        ).first() if failures < 10 else None
+        ).first() if failures < 10 and not phone_locked(phone) else None
         valid = bool(claim and check_password(code, claim.code_hash))
         if valid and len(password) >= 10 and password == confirm:
             with transaction.atomic():

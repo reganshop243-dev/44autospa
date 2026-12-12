@@ -380,7 +380,7 @@ class SmsLengthTests(TestCase):
         u = User.objects.create_user('smsuser', password='x-correct-horse-9')
         return WashVisit.objects.create(vehicle=veh, service=svc, price=15000, created_by=u)
 
-    @override_settings(ALLOWED_HOSTS=['*'])
+    @override_settings(ALLOWED_HOSTS=['*'], SPA_SMS_ASYNC=False)
     def test_registration_and_release_sms_fit_one_segment(self):
         from unittest import mock
         from django.test import RequestFactory
@@ -403,3 +403,15 @@ class PortalPhoneTests(TestCase):
             v = phone_variants(typed)
             self.assertIn('0772123456', v, typed)
             self.assertIn('256772123456', v, typed)
+
+
+class PortalThrottleTests(TestCase):
+    def test_phone_is_locked_after_repeated_wrong_attempts(self):
+        from .customer_portal import phone_locked, PHONE_FAIL_LIMIT
+        from .models import LoginAttempt
+        self.assertFalse(phone_locked('0772123456'))
+        for _ in range(PHONE_FAIL_LIMIT):
+            LoginAttempt.objects.create(username='0772123456', ip_address='1.2.3.4', success=False)
+        # same number typed another way, from another device, is locked too
+        self.assertTrue(phone_locked('+256772123456'))
+        self.assertFalse(phone_locked('0701000000'))

@@ -4,6 +4,7 @@ Uses the same endpoint and JSON payload contract as the Dora's Dental Gem
 Yoola integration. Credentials are read from environment-backed Django settings.
 """
 import logging
+import threading
 import requests
 from django.conf import settings
 from django.urls import reverse
@@ -80,6 +81,14 @@ def fit_sms(*variants, limit=SMS_LIMIT):
     return last[:limit].rstrip()
 
 
+def _dispatch(phone, message):
+    """Send in the background so a slow SMS gateway (up to 30 s) never makes the cashier wait."""
+    if not getattr(settings, 'SPA_SMS_ASYNC', True):
+        return send_yoola_sms(phone, message)
+    threading.Thread(target=send_yoola_sms, args=(phone, message), daemon=True, name='spa-sms').start()
+    return {'success': True, 'queued': True}
+
+
 def send_visit_notification(request, visit, event):
     """Send customer registration or vehicle-release SMS (always <= 160 characters)."""
     customer = visit.vehicle.customer
@@ -114,4 +123,4 @@ def send_visit_notification(request, visit, event):
     else:
         return {'success': False, 'error': 'Unknown SMS event'}
 
-    return send_yoola_sms(phone, message)
+    return _dispatch(phone, message)
