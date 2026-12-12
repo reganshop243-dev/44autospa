@@ -1,3 +1,4 @@
+from django.test import override_settings
 from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -157,6 +158,8 @@ class YardAndSecurityTests(TestCase):
         self.boss = User.objects.create_superuser('boss', password='correct-horse-3')
         veh = Vehicle.objects.create(plate_number='UAA 111A')
         self.v = WashVisit.objects.create(vehicle=veh, service=self.svc, price=15000, created_by=self.cash)
+        # Starting a wash requires at least one assigned washer.
+        self.v.employees.add(Employee.objects.create(name='Washer One'))
 
     def act(self, action):
         return self.client.post(reverse('yard_action', args=[self.v.pk, action]))
@@ -366,3 +369,49 @@ class ReportCustomerFilterTests(TestCase):
         self.assertEqual([v.vehicle.plate_number for v in r.context['visits']], ['UAB 222B'])
         self.assertEqual(len(self.client.get(reverse('reports')).context['visits']), 3)
         self.assertIn('Moses Okello', self.client.get(reverse('reports'), {'export': 'csv'}).content.decode())
+
+
+class SmsLengthTests(TestCase):
+    def _visit(self, plate='UAB 123X', phone='0772123456'):
+        from .models import Customer
+        cust = Customer.objects.create(name='Cust', phone=phone)
+        veh = Vehicle.objects.create(plate_number=plate, customer=cust)
+        svc = Service.objects.create(name='Full', price=15000)
+        u = User.objects.create_user('smsuser', password='x-correct-horse-9')
+        return WashVisit.objects.create(vehicle=veh, service=svc, price=15000, created_by=u)
+
+    @override_settings(ALLOWED_HOSTS=['*'], SPA_SMS_ASYNC=False)
+    def test_registration_and_release_sms_fit_one_segment(self):
+        from unittest import mock
+        from django.test import RequestFactory
+        from .sms import send_visit_notification
+        v = self._visit(plate='UAB 123X')
+        for host in ('shop.local', 'the-very-long-railway-app-name-production.up.railway.app'):
+            req = RequestFactory().get('/', HTTP_HOST=host)
+            for event in ('registered', 'released'):
+                with mock.patch('wash.sms.send_yoola_sms') as sent:
+                    send_visit_notification(req, v, event)
+                msg = sent.call_args[0][1]
+                self.assertLessEqual(len(msg), 160, msg)
+                self.assertIn(v.ticket_number, msg)
+
+
+class PortalPhoneTests(TestCase):
+    def test_phone_variants_cover_common_formats(self):
+        from .customer_portal import phone_variants
+        for typed in ('0772123456', '+256772123456', '256772123456', '772123456', '0772 123 456'):
+            v = phone_variants(typed)
+            self.assertIn('0772123456', v, typed)
+            self.assertIn('256772123456', v, typed)
+
+
+class PortalThrottleTests(TestCase):
+    def test_phone_is_locked_after_repeated_wrong_attempts(self):
+        from .customer_portal import phone_locked, PHONE_FAIL_LIMIT
+        from .models import LoginAttempt
+        self.assertFalse(phone_locked('0772123456'))
+        for _ in range(PHONE_FAIL_LIMIT):
+            LoginAttempt.objects.create(username='0772123456', ip_address='1.2.3.4', success=False)
+        # same number typed another way, from another device, is locked too
+        self.assertTrue(phone_locked('+256772123456'))
+        self.assertFalse(phone_locked('0701000000'))

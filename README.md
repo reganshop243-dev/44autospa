@@ -97,3 +97,6 @@ The shop computer keeps running without internet. A second copy on Railway (Post
 - Setup: **RAILWAY.md** (about 30 minutes). How the sync behaves, conflicts, recovery: **SYNC.md**.
 - Menu bar shows `SHOP · Synced` / `Offline – n changes waiting`; managers have a **Sync** page.
 - Commands: `manage.bat sync_status`, `sync_now`, `sync_bootstrap`, `sync_restore`.
+
+## Mobile, yard and queue update
+See **MOBILE_YARD_NOTES.md**: wash queue filters (today by default) and stage buttons, phone-friendly lists, yard washer assignment, expenses on mobile, Staff logins page, and the fix that makes bulk status updates sync.

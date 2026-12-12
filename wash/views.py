@@ -360,15 +360,27 @@ def change_status(request, pk, status):
     return visit, True
 
 
+def _safe_next(request):
+    from django.utils.http import url_has_allowed_host_and_scheme
+    nxt = request.POST.get('next', '')
+    if nxt and url_has_allowed_host_and_scheme(nxt, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return nxt
+    return ''
+
+
 @login_required
 def visit_status(request, pk, status):
     if request.method != 'POST':
         return HttpResponseForbidden('Status changes must be submitted as POST actions.')
+    nxt = _safe_next(request)
     visit, ok = change_status(request, pk, status)
     if not ok:
+        if nxt:      # e.g. someone else just moved the car: say so and return to the list
+            messages.error(request, f'{visit.vehicle.plate_number} could not be moved - it is now {visit.get_status_display()}.')
+            return redirect(nxt)
         return HttpResponseForbidden('Invalid status transition.')
-    messages.success(request, f'{visit.ticket_number} moved to {visit.get_status_display()}.')
-    return redirect('visit_detail', pk)
+    messages.success(request, f'{visit.vehicle.plate_number} moved to {visit.get_status_display()}.')
+    return redirect(nxt) if nxt else redirect('visit_detail', pk)
 
 
 YARD_ACTIONS = {'start': 'WASHING', 'finish': 'COMPLETED', 'release': 'RELEASED'}
@@ -378,11 +390,13 @@ YARD_ACTIONS = {'start': 'WASHING', 'finish': 'COMPLETED', 'release': 'RELEASED'
 def yard(request):
     """Online-first yard controller: stage vehicles and assign washers."""
     q = request.GET.get('q', '').strip()
-    qs = WashVisit.objects.filter(status__in=['WAITING', 'WASHING', 'COMPLETED', 'PAID']).select_related('vehicle', 'service').prefetch_related('employees', 'commissions__employee').order_by('created_at')
+    qs = WashVisit.objects.filter(status__in=['WAITING', 'WASHING', 'COMPLETED', 'PAID']).select_related('vehicle', 'service').prefetch_related('employees', 'service_lines__service').order_by('created_at')
     if q:
         qs = qs.filter(vehicle__plate_number__icontains=normalize_plate(q))
     stages = {'WAITING': [], 'WASHING': [], 'COMPLETED': [], 'PAID': []}
     for visit in qs:
+        visit.assigned_ids = {e.pk for e in visit.employees.all()}
+        visit.can_assign = visit.status in ('WAITING', 'WASHING') or not visit.assigned_ids
         stages[visit.status].append(visit)
     released_today = WashVisit.objects.filter(status='RELEASED', released_at__date=timezone.localdate()).count()
     columns = [
@@ -391,36 +405,35 @@ def yard(request):
         {'code': 'COMPLETED', 'title': 'Finished — waiting for payment', 'hint': 'Washed. Cashier must take payment before release', 'visits': stages['COMPLETED']},
         {'code': 'PAID', 'title': 'Paid — ready to release', 'hint': 'Customer has paid. Hand the car over', 'visits': stages['PAID']},
     ]
-    return render(request, 'wash/yard.html', {
-        'columns': columns, 'q': q, 'released_today': released_today,
-        'active_employees': Employee.objects.filter(active=True).order_by('name'),
-    })
+    return render(request, 'wash/yard.html', {'columns': columns, 'q': q, 'released_today': released_today,
+                                              'workers': Employee.objects.filter(active=True).order_by('name')})
 
 
 @login_required
 def yard_assign(request, pk):
+    """Yard controller picks the washers for a car. No money is shown or entered here: each new washer gets their
+    usual commission (set on the Workers page), and amounts already entered by the cashier are kept."""
     if request.method != 'POST':
-        return HttpResponseForbidden('Washer assignments must be submitted as POST.')
-    visit = get_object_or_404(WashVisit, pk=pk, status__in=['WAITING', 'WASHING'])
-    employee_ids = request.POST.getlist('employees')
-    employees = list(Employee.objects.filter(pk__in=employee_ids, active=True))
+        return HttpResponseForbidden('Assigning washers must be submitted as POST.')
+    visit = get_object_or_404(WashVisit.objects.select_related('vehicle'), pk=pk)
+    if visit.status not in ('WAITING', 'WASHING', 'COMPLETED', 'PAID'):
+        messages.error(request, f'{visit.vehicle.plate_number} is {visit.get_status_display()}: washers can no longer be changed.')
+        return redirect('yard')
+    chosen = list(Employee.objects.filter(active=True, pk__in=request.POST.getlist('employees')))
+    if not chosen:
+        messages.error(request, 'Tick at least one washer.')
+        return redirect('yard')
+    existing = list(visit.commissions.select_related('employee'))
+    if existing and visit.status in ('COMPLETED', 'PAID'):
+        messages.error(request, f'{visit.vehicle.plate_number}: washers were already assigned. Ask the cashier to change them now that the wash is finished.')
+        return redirect('yard')
+    kept = {c.employee_id: c.amount for c in existing}
     with transaction.atomic():
-        existing = {c.employee_id: c for c in visit.commissions.select_related('employee')}
-        selected_ids = {e.pk for e in employees}
-        # Keep already-paid commission rows; replace only unpaid assignments.
-        for employee_id, commission in existing.items():
-            if not commission.is_paid and employee_id not in selected_ids:
-                commission.delete()
-        for employee in employees:
-            if employee.pk not in existing:
-                VisitCommission.objects.create(
-                    visit=visit, employee=employee,
-                    amount=employee.default_commission or Decimal('0'),
-                )
-        paid_ids = {c.employee_id for c in existing.values() if c.is_paid}
-        visit.employees.set(selected_ids | paid_ids)
-        audit(request, 'UPDATE', visit, f'Yard washer assignment updated: {", ".join(e.name for e in employees) or "none"}')
-    messages.success(request, f'Washers updated for {visit.vehicle.plate_number}.')
+        before = commission_summary(existing)
+        save_commissions(visit, {e: kept.get(e.pk, e.default_commission) for e in chosen})
+        after = ', '.join(e.name for e in chosen)
+        audit(request, 'UPDATE', visit, f'Yard: washers on {visit.ticket_number} ({visit.vehicle.plate_number}) set to {after} (before: {before})')
+    messages.success(request, f'{visit.vehicle.plate_number}: washers set to {after}.')
     return redirect('yard')
 
 
@@ -510,24 +523,53 @@ def release_receipt(request, pk):
     return render(request, 'wash/release_receipt.html', {'visit': visit, 'payment': payment})
 
 
+QUEUE_ACTIVE = ['WAITING', 'WASHING', 'COMPLETED', 'PAID']
+
+
 @login_required
 def queue(request):
-    visits = WashVisit.objects.filter(status__in=['WAITING', 'WASHING', 'COMPLETED', 'PAID']).select_related('vehicle', 'service', 'payment').prefetch_related('commissions__employee').order_by('created_at')
-    date_from, date_to = parse_date_filters(request, default_today=True)
-    plate = request.GET.get('plate', '').strip()
-    status = request.GET.get('status', '').strip()
+    """Wash queue. Opens on today's cars; filter by date, stage, plate/ticket and worker."""
+    from urllib.parse import urlencode
+    today = timezone.localdate()
+    first_open = 'from' not in request.GET and 'to' not in request.GET
+    date_from = today.isoformat() if first_open else request.GET.get('from', '').strip()
+    date_to = today.isoformat() if first_open else request.GET.get('to', '').strip()
+    status = request.GET.get('status', 'active').strip() or 'active'
+    q = request.GET.get('q', '').strip()
+    worker = request.GET.get('worker', '').strip()
+
+    base = WashVisit.objects.select_related('vehicle', 'service').prefetch_related('commissions__employee', 'service_lines__service')
+    if date_from: base = base.filter(created_at__date__gte=date_from)
+    if date_to: base = base.filter(created_at__date__lte=date_to)
+    if q:
+        base = base.filter(Q(vehicle__plate_number__icontains=normalize_plate(q)) | Q(ticket_number__icontains=q.upper()))
+    if worker: base = base.filter(commissions__employee_id=worker)
+    base = base.distinct()
+
+    counts = {r['status']: r['n'] for r in base.order_by().values('status').annotate(n=Count('pk', distinct=True))}
+    if status == 'active': visits = base.filter(status__in=QUEUE_ACTIVE)
+    elif status == 'all': visits = base
+    else: visits = base.filter(status=status)
+    visits = visits.order_by('created_at')
+
+    def link(**over):
+        params = {'from': date_from, 'to': date_to, 'q': q, 'worker': worker, 'status': status}
+        params.update(over)
+        return '?' + urlencode(params)
+
+    chips = [('active', 'All active', sum(counts.get(s, 0) for s in QUEUE_ACTIVE))] + \
+            [(code, label, counts.get(code, 0)) for code, label in WashVisit.STATUS_CHOICES if code != 'CANCELLED'] + \
+            [('all', 'Everything', sum(counts.values()))]
+    chips = [{'code': c, 'label': l, 'n': n, 'url': link(status=c), 'on': status == c} for c, l, n in chips]
+    older = 0
     if date_from:
-        visits = visits.filter(created_at__date__gte=date_from)
-    if date_to:
-        visits = visits.filter(created_at__date__lte=date_to)
-    if plate:
-        visits = visits.filter(vehicle__plate_number__icontains=normalize_plate(plate))
-    if status in {'WAITING', 'WASHING', 'COMPLETED', 'PAID'}:
-        visits = visits.filter(status=status)
+        older = WashVisit.objects.filter(status__in=QUEUE_ACTIVE, created_at__date__lt=date_from).count()
+    filters_on = sum(bool(x) for x in (q, worker, status not in ('active',))) + (0 if (date_from == today.isoformat() and date_to == today.isoformat()) else 1)
     return render(request, 'wash/queue.html', {
-        'visits': visits, 'date_from': date_from, 'date_to': date_to,
-        'plate': plate, 'status': status,
-        'statuses': [x for x in WashVisit.STATUS_CHOICES if x[0] in {'WAITING','WASHING','COMPLETED','PAID'}],
+        'visits': visits[:400], 'chips': chips, 'status': status, 'q': q, 'worker': worker, 'date_from': date_from,
+        'date_to': date_to, 'workers': Employee.objects.order_by('name'), 'older_unfinished': older,
+        'is_today': date_from == today.isoformat() and date_to == today.isoformat(), 'filters_on': filters_on,
+        'here': request.get_full_path(), 'total': visits.count(),
     })
 
 
@@ -586,7 +628,14 @@ def expenses(request):
     if category: items=items.filter(category__icontains=category)
     if paid_by: items=items.filter(paid_by_id=paid_by)
     total=items.aggregate(s=Sum('amount'))['s'] or 0
-    return render(request,'wash/expenses.html',{'expenses':items[:500],'total':total,'date_from':date_from,'date_to':date_to,'category':category,'paid_by':paid_by,'users':__import__('django.contrib.auth',fromlist=['get_user_model']).get_user_model().objects.filter(expense__isnull=False).distinct()})
+    from datetime import timedelta
+    from urllib.parse import urlencode
+    today=timezone.localdate(); week=today-timedelta(days=today.weekday()); month=today.replace(day=1)
+    def rng(label,a,b):
+        params={'from':a,'to':b,'category':category,'paid_by':paid_by}
+        return {'label':label,'url':'?'+urlencode(params),'on':(date_from==a and date_to==b)}
+    ranges=[rng('Today',today.isoformat(),today.isoformat()),rng('This week',week.isoformat(),today.isoformat()),rng('This month',month.isoformat(),today.isoformat()),rng('All time','','')]
+    return render(request,'wash/expenses.html',{'ranges':ranges,'expenses':items[:500],'total':total,'date_from':date_from,'date_to':date_to,'category':category,'paid_by':paid_by,'users':__import__('django.contrib.auth',fromlist=['get_user_model']).get_user_model().objects.filter(expense__isnull=False).distinct()})
 
 @login_required
 @user_passes_test(manager_required)
@@ -596,6 +645,9 @@ def expense_create(request):
         class Meta:
             model=Expense
             fields=['category','amount','description']
+            widgets={'amount':__import__('django.forms',fromlist=['NumberInput']).NumberInput(attrs={'inputmode':'numeric','min':'0','step':'1','placeholder':'UGX'}),
+                     'category':__import__('django.forms',fromlist=['TextInput']).TextInput(attrs={'placeholder':'e.g. Soap, Fuel, Water'}),
+                     'description':__import__('django.forms',fromlist=['Textarea']).Textarea(attrs={'rows':2})}
     f=ExpenseForm(request.POST or None)
     if f.is_valid():
         obj=f.save(commit=False); obj.paid_by=request.user; obj.save()
@@ -936,3 +988,67 @@ def visit_delete(request, pk):
         visit.delete()
     messages.success(request, f'Ticket {number} deleted.')
     return redirect('cashier')
+
+
+# --------------------------------------------------------------------------------------
+# Staff logins (managers). Logins are per server: the yard phone that uses the ONLINE server needs its login created there.
+# --------------------------------------------------------------------------------------
+STAFF_ROLES = [('Owner', 'Owner'), ('Manager', 'Manager'), ('Cashier', 'Cashier'), ('Yard', 'Yard controller (yard screen only)')]
+
+
+@login_required
+@user_passes_test(manager_required)
+def staff_users(request):
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.models import Group
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError
+    User = get_user_model()
+    if request.method == 'POST':
+        action = request.POST.get('action', '')
+        if action == 'create':
+            username = request.POST.get('username', '').strip()
+            password = request.POST.get('password', '')
+            role = request.POST.get('role', '')
+            if not username or role not in dict(STAFF_ROLES):
+                messages.error(request, 'Enter a username and choose a role.')
+            elif User.objects.filter(username__iexact=username).exists():
+                messages.error(request, f'The username "{username}" is already used.')
+            else:
+                try:
+                    validate_password(password)
+                except ValidationError as e:
+                    messages.error(request, ' '.join(e.messages))
+                else:
+                    user = User.objects.create_user(username, password=password)
+                    user.groups.add(Group.objects.get_or_create(name=role)[0])
+                    audit(request, 'CREATE', user, f'Login created: {username} ({role})')
+                    messages.success(request, f'Login created for {username} ({role}).')
+        elif action in ('toggle', 'reset'):
+            user = User.objects.filter(pk=request.POST.get('user_id')).first()
+            if user is None or user.is_superuser:
+                messages.error(request, 'That login cannot be changed here.')
+            elif action == 'toggle':
+                if user.pk == request.user.pk:
+                    messages.error(request, 'You cannot switch off your own login.')
+                else:
+                    user.is_active = not user.is_active
+                    user.save(update_fields=['is_active'])
+                    audit(request, 'UPDATE', user, f'Login {"enabled" if user.is_active else "disabled"}: {user.username}')
+                    messages.success(request, f'{user.username} is now {"active" if user.is_active else "switched off"}.')
+            else:
+                password = request.POST.get('password', '')
+                try:
+                    validate_password(password, user)
+                except ValidationError as e:
+                    messages.error(request, ' '.join(e.messages))
+                else:
+                    user.set_password(password)
+                    user.save(update_fields=['password'])
+                    audit(request, 'UPDATE', user, f'Password reset for {user.username}')
+                    messages.success(request, f'New password set for {user.username}.')
+        return redirect('staff_users')
+    rows = []
+    for u in User.objects.order_by('username').prefetch_related('groups'):
+        rows.append({'u': u, 'roles': ', '.join(g.name for g in u.groups.all()) or ('Superuser' if u.is_superuser else 'Cashier (no group)')})
+    return render(request, 'wash/staff_users.html', {'rows': rows, 'roles': STAFF_ROLES})

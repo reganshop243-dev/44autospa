@@ -5,7 +5,7 @@ from django.shortcuts import redirect
 
 from .security import client_ip, is_yard_only, lockout_seconds
 
-YARD_ALLOWED = {'yard', 'yard_action', 'yard_manifest', 'login', 'logout', 'service_worker'}
+YARD_ALLOWED = {'yard', 'yard_action', 'yard_assign', 'yard_manifest', 'login', 'logout', 'service_worker'}
 CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
        "font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; "
        "frame-ancestors 'none'; form-action 'self'; base-uri 'self'")

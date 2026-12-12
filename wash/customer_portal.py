@@ -12,6 +12,7 @@ from django.views.decorators.cache import never_cache
 from django.contrib import messages
 from django.urls import reverse
 
+from .security import client_ip
 from .models import (
     Customer, CustomerPortalAccount, CustomerPortalClaim,
     CustomerPickupRequest, LoginAttempt, WashVisit, Vehicle,
@@ -19,7 +20,44 @@ from .models import (
 
 
 def _ip(request):
-    return (request.META.get('REMOTE_ADDR') or '')[:45]
+    # Behind Railway's proxy REMOTE_ADDR is the proxy for everybody, so one customer's
+    # wrong passwords would lock out all customers. client_ip() reads the real address.
+    return client_ip(request)
+
+
+def phone_variants(value):
+    """Every common way the same Ugandan number may be typed or stored."""
+    raw = str(value or '').strip()
+    digits = ''.join(ch for ch in raw if ch.isdigit())
+    variants = {raw}
+    if digits:
+        local = None
+        if digits.startswith('256') and len(digits) == 12:
+            local = '0' + digits[3:]
+        elif digits.startswith('0') and len(digits) == 10:
+            local = digits
+        elif len(digits) == 9:
+            local = '0' + digits
+        if local:
+            variants |= {local, '256' + local[1:], '+256' + local[1:]}
+        else:
+            variants.add(digits)
+    return variants
+
+
+PHONE_FAIL_LIMIT = 5   # wrong attempts per phone number per 15 minutes (any device)
+
+
+def phone_locked(phone):
+    """True when too many wrong attempts were made against this phone number recently.
+    The ticket code has only six digits, so guessing must be limited per phone, not just per device."""
+    variants = list(phone_variants(phone))
+    if not str(phone or '').strip():
+        return False
+    return LoginAttempt.objects.filter(
+        username__in=variants, success=False,
+        created_at__gte=timezone.now() - timedelta(minutes=15),
+    ).count() >= PHONE_FAIL_LIMIT
 
 
 def issue_customer_claim(request, visit):
@@ -77,9 +115,9 @@ def customer_login(request):
         ).count()
         account = None
         matches = CustomerPortalAccount.objects.select_related('customer').filter(
-            customer__phone=phone, active=True
+            customer__phone__in=phone_variants(phone), active=True
         ) if phone else CustomerPortalAccount.objects.none()
-        if recent_failures < 10:
+        if recent_failures < 10 and not phone_locked(phone):
             candidates = list(matches[:2])
             if len(candidates) == 1 and check_password(password, candidates[0].password_hash):
                 account = candidates[0]
@@ -108,9 +146,9 @@ def customer_claim(request):
             created_at__gte=timezone.now() - timedelta(minutes=15),
         ).count()
         claim = CustomerPortalClaim.objects.select_related('customer', 'visit__vehicle').filter(
-            customer__phone=phone, visit__ticket_number__iexact=ticket,
+            customer__phone__in=phone_variants(phone), visit__ticket_number__iexact=ticket,
             used_at__isnull=True, expires_at__gt=timezone.now(),
-        ).first() if failures < 10 else None
+        ).first() if failures < 10 and not phone_locked(phone) else None
         valid = bool(claim and check_password(code, claim.code_hash))
         if valid and len(password) >= 10 and password == confirm:
             with transaction.atomic():
@@ -176,7 +214,7 @@ def customer_status_api(request):
 def customer_pickup_request(request):
     customer = request.customer_portal_account.customer
     vehicle_id = request.POST.get('vehicle')
-    vehicle = Vehicle.objects.filter(pk=vehicle_id, customer=customer).first() if vehicle_id else None
+    vehicle = Vehicle.objects.filter(pk=vehicle_id, customer=customer).first() if (vehicle_id or '').isdigit() else None
     address = request.POST.get('pickup_address', '').strip()
     phone = request.POST.get('contact_phone', '').strip()
     notes = request.POST.get('notes', '').strip()
@@ -231,17 +269,7 @@ def customer_install(request):
 def customer_sticker(request):
     from django.contrib.auth.decorators import login_required
     from django.utils.decorators import method_decorator
-    from django.http import HttpResponse
-    import qrcode
-    from io import BytesIO
     url = request.build_absolute_uri(reverse('customer_install'))
-    qr = qrcode.QRCode(box_size=10, border=3)
-    qr.add_data(url)
-    qr.make(fit=True)
-    image = qr.make_image(fill_color='black', back_color='white')
-    output = BytesIO()
-    image.save(output, format='PNG')
-    output.seek(0)
     return render(request, 'wash/customer_sticker.html', {'install_url': url})
 
 
