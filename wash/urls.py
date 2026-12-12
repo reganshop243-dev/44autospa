@@ -54,6 +54,7 @@ urlpatterns = [
     path('commissions/pay/<int:employee_id>/', views.commission_pay, name='commission_pay'),
     path('commissions/receipt/<int:pk>/', views.commission_receipt, name='commission_receipt'),
     path('audit/', views.audit_logs, name='audit_logs'),
+    path('staff/', views.staff_users, name='staff_users'),
     path('health/', views_sync.health, name='health'),
     path('api/sync/exchange/', views_sync.sync_exchange, name='sync_exchange'),
     path('sync/', views_sync.sync_status, name='sync_status'),

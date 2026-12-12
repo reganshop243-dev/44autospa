@@ -1,51 +1,75 @@
 {% extends 'wash/base.html' %}{% load static %}
 {% block title %}Yard Control — 44 Auto Spa{% endblock %}
 {% block manifest %}<link rel="manifest" href="{% static 'wash/yard.webmanifest' %}">{% endblock %}
-{% block nav %}<div class="nav" style="padding:10px 14px"><a class="brand" href="{% url 'yard' %}"><img src="{% static 'wash/icons/icon-192.png' %}" style="width:32px;height:32px;border-radius:7px;vertical-align:middle;margin-right:8px">YARD CONTROL</a><span style="color:#bbb;font-size:13px">{{ user.get_username }}</span><form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button class="btn light" type="submit">Logout</button></form></div>{% endblock %}
+{% block nav %}<header class="topbar"><div class="topbar-inner" style="min-height:58px;padding:8px 14px"><a class="brand" href="{% url 'yard' %}"><img src="{% static 'wash/icons/icon-192.png' %}" alt="" style="width:34px;height:34px"><span>YARD CONTROL<small>{{ user.get_username }}</small></span></a><div class="nav-actions"><span id="network-state">Online</span><form method="post" action="{% url 'logout' %}" style="margin:0">{% csrf_token %}<button class="btn light small" type="submit">Logout</button></form></div></div></header>{% endblock %}
+{% block dock %}{% endblock %}
 {% block content %}
 <style>
-.ycols{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;align-items:start}
-.ycol h2{margin:0;font-size:17px}.ycol .hint{font-size:12px;color:var(--muted)}
-.ycar{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:#fff}
-.yplate{font-size:26px;font-weight:900;letter-spacing:1px}.ymeta{font-size:13px;color:#444;margin:3px 0}
-.ybtn{display:block;width:100%;margin-top:10px;min-height:54px;font-size:18px;border-radius:10px}
-.ycount{display:inline-block;min-width:28px;text-align:center;border-radius:999px;background:#111;color:#fff;font-weight:800;padding:2px 8px;margin-left:6px}
-.ysum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.ysum a{flex:1;min-width:120px;text-align:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px;text-decoration:none;color:inherit;font-weight:700}.ysum b{display:block;font-size:22px}
-.assign-form select{border:1px solid var(--line);border-radius:9px;padding:8px;background:#fff}.yhold{margin-top:10px;font-size:13px;font-weight:700;color:#8a5a00;background:#fff4d6;border-radius:8px;padding:9px;text-align:center}
+body{padding-bottom:24px!important}
+.ytabs{position:sticky;top:61px;z-index:40;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--bg);padding:8px 0 10px;margin:-8px 0 8px}
+.ytab{display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 4px;border:2px solid var(--line);background:#fff;border-radius:13px;font-size:11px;font-weight:850;color:var(--muted);cursor:pointer;line-height:1.15;text-align:center}
+.ytab b{font-size:21px;color:var(--ink);line-height:1.1}
+.ytab.on{border-color:var(--brand);background:#fff0f1;color:var(--brand)}.ytab.on b{color:var(--brand)}
+.ytab.attn b{color:#a96508}
+.ystages{display:grid;gap:14px}
+.ystage{display:none}.ystage.on{display:block}
+.ystage h2{font-size:17px;margin:2px 0 2px}.ystage .hint{font-size:12px;color:var(--muted);margin-bottom:6px}
+.ycar{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-top:11px;box-shadow:var(--shadow)}
+.yplate{font-size:28px;font-weight:950;letter-spacing:1.5px;line-height:1.1}
+.ymeta{font-size:13.5px;color:#444;margin-top:4px}
+.ysvc{font-weight:800;color:var(--ink)}
+.ychips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ychip{background:#e8f1ff;color:#1b559e;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:800}
+.ynone{margin-top:8px;background:#fff4d6;color:#8a5a00;border-radius:10px;padding:9px 11px;font-size:13px;font-weight:800}
+.ybtn{display:flex;width:100%;margin-top:12px;min-height:58px;font-size:18px;border-radius:13px;font-weight:900}
+details.assign{margin-top:10px}
+details.assign>summary{list-style:none;cursor:pointer;min-height:48px;display:flex;align-items:center;justify-content:center;border:2px dashed #cbd0da;border-radius:12px;font-weight:850;color:#3a4150;background:#fafbfc}
+details.assign>summary::-webkit-details-marker{display:none}
+details.assign[open]>summary{border-style:solid;border-color:var(--brand);color:var(--brand)}
+.apick{display:grid;gap:7px;margin:10px 0}
+.apick label{display:flex;align-items:center;gap:12px;border:2px solid var(--line);border-radius:12px;padding:12px 14px;font-size:16px;font-weight:800;cursor:pointer;margin:0;background:#fff}
+.apick input{width:24px;height:24px;min-height:0;margin:0;flex:none;accent-color:#e51d2a}
+.apick label:has(input:checked){border-color:var(--brand);background:#fff0f1}
+.yhold{margin-top:12px;font-size:13px;font-weight:800;color:#8a5a00;background:#fff4d6;border-radius:11px;padding:12px;text-align:center}
+.ysearch{display:flex;gap:8px;margin-bottom:6px}.ysearch input{margin:0;font-size:17px;min-height:48px}.ysearch .btn{min-height:48px}
+@media(min-width:900px){.ytabs{display:none}.ystages{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}.ystage{display:block}}
 </style>
-<div id="yard-online-warning" class="yhold" hidden>Internet connection lost. Yard actions are paused until the connection returns.</div>
-<form method="get" class="toolbar" style="margin-bottom:10px"><div><input name="q" value="{{q}}" placeholder="Find plate…" style="margin:0;font-size:17px"></div><div style="flex:0"><button class="btn">Find</button></div>{% if q %}<div style="flex:0"><a class="btn light" href="{% url 'yard' %}">Clear</a></div>{% endif %}</form>
-<div class="ysum">{% for c in columns %}<a href="#col-{{c.code}}"><b>{{c.visits|length}}</b>{{c.title|truncatechars:14}}</a>{% endfor %}<a href="#"><b>{{released_today}}</b>Released today</a></div>
-<div class="ycols">
+<form method="get" class="ysearch"><input name="q" value="{{q}}" placeholder="Find a plate…" autocomplete="off" enterkeyhint="search"><button class="btn">Find</button>{% if q %}<a class="btn light" href="{% url 'yard' %}">✕</a>{% endif %}</form>
+<div class="ytabs" role="tablist">{% for c in columns %}<button type="button" class="ytab {% if c.code == 'PAID' and c.visits %}attn{% endif %}" data-stage="{{c.code}}" role="tab"><b>{{c.visits|length}}</b>{% if c.code == 'WAITING' %}Waiting{% elif c.code == 'WASHING' %}Washing{% elif c.code == 'COMPLETED' %}Finished{% else %}Release{% endif %}</button>{% endfor %}</div>
+<div class="ystages">
 {% for c in columns %}
-<section class="ycol card" id="col-{{c.code}}"><h2>{{c.title}}<span class="ycount">{{c.visits|length}}</span></h2><div class="hint">{{c.hint}}</div>
-{% for v in c.visits %}<div class="ycar"><div class="yplate">{{v.vehicle.plate_number}}</div>
-<div class="ymeta">{{v.vehicle.make_model|default:'Vehicle'}}{% if v.vehicle.color %} · {{v.vehicle.color}}{% endif %}</div>
-<div class="ymeta"><b>{{v.service_names}}</b></div>
-<div class="ymeta">Workers: {% for e in v.employees.all %}{{e.name}}{% if not forloop.last %}, {% endif %}{% empty %}not assigned{% endfor %}</div>
-{% if c.code == 'WAITING' or c.code == 'WASHING' %}
-<form method="post" action="{% url 'yard_assign' v.id %}" class="assign-form">
-{% csrf_token %}<label style="display:block;font-size:12px;font-weight:800;margin:8px 0 5px">Assign washers</label>
-<select name="employees" multiple size="3" aria-label="Select washers" style="width:100%;min-height:84px">
-{% for e in active_employees %}<option value="{{e.id}}" {% if e in v.employees.all %}selected{% endif %}>{{e.name}}</option>{% endfor %}
-</select><button class="btn light ybtn" style="min-height:42px;font-size:14px">Save washer assignment</button>
-</form>
-{% endif %}
-<div class="ymeta" style="color:#777">In since {{v.created_at|date:'H:i'}}{% if v.started_at and c.code != 'WAITING' %} · started {{v.started_at|date:'H:i'}}{% endif %}{% if v.completed_at and c.code in 'COMPLETED PAID' %} · finished {{v.completed_at|date:'H:i'}}{% endif %}</div>
-{% if v.notes %}<div class="ymeta">📝 {{v.notes|truncatechars:80}}</div>{% endif %}
+<section class="ystage" data-stage="{{c.code}}"><h2>{{c.title}}</h2><div class="hint">{{c.hint}}</div>
+{% for v in c.visits %}<div class="ycar">
+<div class="yplate">{{v.vehicle.plate_number}}</div>
+<div class="ymeta"><span class="ysvc">{{v.service_names}}</span>{% if v.vehicle.make_model or v.vehicle.color %} · {{v.vehicle.make_model}}{% if v.vehicle.color %} {{v.vehicle.color}}{% endif %}{% endif %}</div>
+<div class="ymeta" style="color:#777">In {{v.created_at|date:'H:i'}}{% if v.started_at and c.code != 'WAITING' %} · started {{v.started_at|date:'H:i'}}{% endif %}{% if v.completed_at and c.code in 'COMPLETED PAID' %} · finished {{v.completed_at|date:'H:i'}}{% endif %}</div>
+{% if v.notes %}<div class="ymeta">📝 {{v.notes|truncatechars:90}}</div>{% endif %}
+{% if v.assigned_ids %}<div class="ychips">{% for e in v.employees.all %}<span class="ychip">🧽 {{e.name}}</span>{% endfor %}</div>{% else %}<div class="ynone">⚠ No washers assigned yet</div>{% endif %}
+{% if v.can_assign %}<details class="assign"><summary>{% if v.assigned_ids %}Change washers{% else %}➕ Assign washers{% endif %}</summary>
+<form method="post" action="{% url 'yard_assign' v.id %}">{% csrf_token %}<div class="apick">{% for w in workers %}<label><input type="checkbox" name="employees" value="{{w.id}}" {% if w.pk in v.assigned_ids %}checked{% endif %}>{{w.name}}</label>{% empty %}<span class="muted">No active washers. Ask the manager to add them.</span>{% endfor %}</div>
+<button class="btn ok ybtn" style="margin-top:0">Save washers</button></form></details>{% endif %}
 {% if c.code == 'WAITING' %}<form method="post" action="{% url 'yard_action' v.id 'start' %}">{% csrf_token %}<button class="btn alt ybtn">▶ START WASHING</button></form>
 {% elif c.code == 'WASHING' %}<form method="post" action="{% url 'yard_action' v.id 'finish' %}">{% csrf_token %}<button class="btn ok ybtn">✔ FINISHED WASHING</button></form>
 {% elif c.code == 'COMPLETED' %}<div class="yhold">Do not release — customer has not paid yet</div>
 {% else %}<form method="post" action="{% url 'yard_action' v.id 'release' %}" onsubmit="return confirm('Release {{v.vehicle.plate_number|escapejs}} to the customer?')">{% csrf_token %}<button class="btn warn ybtn">🚗 RELEASE VEHICLE</button></form>{% endif %}
-</div>{% empty %}<p class="muted" style="margin-top:12px">No cars.</p>{% endfor %}
+</div>{% empty %}<p class="muted" style="margin-top:14px">No cars here.</p>{% endfor %}
 </section>{% endfor %}
 </div>
-<p class="muted" style="text-align:center;margin-top:16px;font-size:12px">Online yard control · refreshes every 20 seconds. Keep this screen connected to the internet.</p>
+<p class="muted" style="text-align:center;margin-top:18px;font-size:12px">{{released_today}} released today · updates itself every 20 seconds</p>
 <script>
-const warning=document.getElementById('yard-online-warning');
-function yardNetwork(){const offline=!navigator.onLine;if(warning)warning.hidden=!offline;document.querySelectorAll('.ycar form button').forEach(button=>button.disabled=offline);}
-window.addEventListener('online',yardNetwork);window.addEventListener('offline',yardNetwork);yardNetwork();
-let lastTouch=Date.now();['touchstart','mousedown','keydown'].forEach(e=>document.addEventListener(e,()=>lastTouch=Date.now(),{passive:true}));
-setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastTouch>8000&&document.activeElement.tagName!=='INPUT')location.reload();},20000);
+(function(){
+  const tabs=[...document.querySelectorAll('.ytab')],stages=[...document.querySelectorAll('.ystage')];
+  function show(code){tabs.forEach(t=>t.classList.toggle('on',t.dataset.stage===code));stages.forEach(s=>s.classList.toggle('on',s.dataset.stage===code));try{sessionStorage.setItem('yardTab',code);}catch(e){}}
+  let start='WAITING';try{start=sessionStorage.getItem('yardTab')||start;}catch(e){}
+  show(start);tabs.forEach(t=>t.addEventListener('click',()=>{show(t.dataset.stage);window.scrollTo({top:0});}));
+  let last=Date.now();['touchstart','mousedown','keydown','scroll'].forEach(e=>document.addEventListener(e,()=>last=Date.now(),{passive:true}));
+  setInterval(()=>{
+    if(document.visibilityState!=='visible')return;
+    if(Date.now()-last<9000)return;                                   // someone is using the screen
+    if(document.querySelector('details.assign[open]'))return;          // choosing washers: never reload under them
+    if(document.activeElement&&document.activeElement.tagName==='INPUT')return;
+    location.reload();
+  },20000);
+})();
 </script>
 {% endblock %}

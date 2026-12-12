@@ -1,0 +1,18 @@
+{% extends 'wash/base.html' %}{% block title %}Staff logins — 44 Auto Spa{% endblock %}{% block content %}
+<div class="page-heading"><div><h1>Staff logins</h1><p>Who can sign in on <b>this</b> server ({{node_name|default:'this server'}}). Logins are <b>not</b> copied between the shop and online servers: create a person on the server where they will sign in (for example the yard controller on the online server).</p></div></div>
+<div class="grid2">
+<div class="card"><h2>Add a login</h2><form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="action" value="create">
+<label>Username</label><input name="username" required autocomplete="off" autocapitalize="none">
+<label>Password (10+ characters)</label><input name="password" type="password" required autocomplete="new-password">
+<label>Role</label><select name="role">{% for code,label in roles %}<option value="{{code}}" {% if code == 'Yard' %}selected{% endif %}>{{label}}</option>{% endfor %}</select>
+<button class="btn" style="width:100%">Create login</button></form></div>
+<div class="card"><h2>What each role can do</h2><p class="muted" style="margin:0"><b>Owner / Manager</b>: everything. <b>Cashier</b>: check-in, queue, payments, vehicles. <b>Yard controller</b>: the Yard screen only — start/finish washing, assign washers, release paid cars. No money, no reports.</p></div>
+</div>
+<div class="section-title"><h2>Logins on this server</h2></div>
+<div class="card"><div class="tablewrap"><table><tr><th>Username</th><th>Role</th><th>Status</th><th>Last sign-in</th><th>Actions</th></tr>
+{% for r in rows %}<tr><td><b>{{r.u.username}}</b></td><td>{{r.roles}}</td><td>{% if r.u.is_active %}<span class="pill paid">Active</span>{% else %}<span class="pill cancelled">Switched off</span>{% endif %}</td><td>{{r.u.last_login|date:'d M H:i'|default:'never'}}</td>
+<td>{% if r.u.is_superuser %}<span class="muted">managed by the administrator</span>{% else %}<div class="act-row">
+<form method="post" style="display:flex;gap:6px">{% csrf_token %}<input type="hidden" name="action" value="reset"><input type="hidden" name="user_id" value="{{r.u.id}}"><input name="password" type="password" placeholder="New password" required autocomplete="new-password" style="margin:0;min-width:130px"><button class="btn light small">Set password</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="user_id" value="{{r.u.id}}"><button class="btn {% if r.u.is_active %}danger{% else %}ok{% endif %} small">{% if r.u.is_active %}Switch off{% else %}Switch on{% endif %}</button></form></div>{% endif %}</td></tr>
+{% endfor %}</table></div></div>
+{% endblock %}
