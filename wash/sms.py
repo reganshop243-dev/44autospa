@@ -63,40 +63,53 @@ def send_yoola_sms(phone_number, message):
         return {'success': False, 'error': str(exc)}
 
 
+SMS_LIMIT = 160  # one standard SMS segment
+
+
+def fit_sms(*variants, limit=SMS_LIMIT):
+    """Return the first (most detailed) variant that fits in one SMS.
+
+    Falls back to a hard trim of the shortest variant so a message can never
+    run to a second segment.
+    """
+    cleaned = [' '.join(str(v).split()) for v in variants if v]
+    for text in cleaned:
+        if len(text) <= limit:
+            return text
+    last = cleaned[-1] if cleaned else ''
+    return last[:limit].rstrip()
+
+
 def send_visit_notification(request, visit, event):
-    """Send customer registration or vehicle-release SMS."""
+    """Send customer registration or vehicle-release SMS (always <= 160 characters)."""
     customer = visit.vehicle.customer
     if not customer or not customer.phone:
         logger.info('No customer phone for ticket %s; SMS not sent.', visit.ticket_number)
         return {'success': False, 'error': 'Customer phone number is missing'}
 
-    portal_url = request.build_absolute_uri(reverse('customer_login'))
-    claim_url = request.build_absolute_uri(reverse('customer_claim'))
+    has_account = hasattr(customer, 'portal_account') and customer.portal_account.active
+    link = request.build_absolute_uri(reverse('customer_login' if has_account else 'customer_claim'))
     phone = customer.phone
     ticket = visit.ticket_number
     plate = visit.vehicle.plate_number
 
+    if has_account:
+        access = f'Login: {phone} + your password'
+    else:
+        access = f'Phone {phone}, code {ticket}'
+
     if event == 'registered':
-        if hasattr(customer, 'portal_account') and customer.portal_account.active:
-            access = f'Login phone: {phone}. Use your existing password.'
-            link = portal_url
-        else:
-            access = f'First-time access: phone {phone}, ticket/activation code {ticket}. Create your password here: {claim_url}'
-            link = claim_url
-        message = (
-            f'44 AUTO SPA: {plate} registered. Ticket: {ticket}. '
-            f'Track your vehicle: {link}. {access}'
+        message = fit_sms(
+            f'44 AUTO SPA: {plate} registered, ticket {ticket}. Track: {link} {access}',
+            f'44 AUTO SPA: {plate} ticket {ticket}. Track: {link} {access}',
+            f'44 AUTO SPA: {plate} ticket {ticket}. Track: {link}',
+            f'44 AUTO SPA: ticket {ticket}. Track: {link}',
         )
     elif event == 'released':
-        if hasattr(customer, 'portal_account') and customer.portal_account.active:
-            access = f'Login phone: {phone}. Use your existing password.'
-            link = portal_url
-        else:
-            access = f'First-time access: phone {phone}, ticket/activation code {ticket}. Create your password here: {claim_url}'
-            link = claim_url
-        message = (
-            f'44 AUTO SPA: Your vehicle {plate} (ticket {ticket}) has been released/picked up. '
-            f'View status and visit history: {link}. {access}'
+        message = fit_sms(
+            f'44 AUTO SPA: {plate} (ticket {ticket}) released. History: {link} {access}',
+            f'44 AUTO SPA: {plate} ticket {ticket} released. History: {link}',
+            f'44 AUTO SPA: ticket {ticket} released. {link}',
         )
     else:
         return {'success': False, 'error': 'Unknown SMS event'}
